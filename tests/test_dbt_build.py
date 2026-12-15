@@ -1,5 +1,7 @@
-from tests.helpers import dbt, load_fixture_csvs
+from tests.helpers import dbt, fixture_bytes, load_fixture_csvs, snapshot
+from ufc.config import FILES
 from ufc.identity.job import build_identity
+from ufc.ingest.load import load_latest
 
 
 def test_staging_on_fixtures(db):
@@ -18,3 +20,27 @@ def test_staging_on_fixtures(db):
     ).fetchone()[0] == 6
     # the blank upstream row is dropped; 18 real rows remain
     assert db.execute("select count(*) from staging.stg_fight_round_stats").fetchone()[0] == 18
+
+
+def test_changed_files_reload_under_existing_dbt_views(db):
+    """The weekly refresh: new upstream data arrives after dbt has built views on the src tables."""
+    load_fixture_csvs(db)
+    build_identity(db)
+    assert dbt("build", "--select", "staging", "--indirect-selection", "cautious")
+    db.rollback()
+
+    new_event = b'UFC 301: New vs. Newer,http://ufcstats.com/event-details/e301,"May 04, 2024","Rio de Janeiro, Brazil"'
+    for name in FILES:
+        content = fixture_bytes(name).rstrip()
+        extra = new_event if name == "ufc_event_details" else content.splitlines()[-1]
+        snapshot(db, name, content + b"\n" + extra + b"\n")
+        result = load_latest(db, name)
+        assert result.skipped is False
+        assert result.row_count == result.previous_row_count + 1
+        # the new version replaces the old one rather than piling on top of it
+        assert db.execute(f"select count(*) from src.{name}").fetchone()[0] == result.row_count
+
+    # the existing views survive and read the new data
+    assert db.execute(
+        "select event_name from staging.stg_events where event_id = 'e301'"
+    ).fetchone() == ("UFC 301: New vs. Newer",)

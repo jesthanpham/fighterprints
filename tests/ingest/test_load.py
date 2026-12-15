@@ -1,3 +1,4 @@
+import psycopg
 import pytest
 
 from tests.helpers import fixture_bytes, snapshot
@@ -84,5 +85,16 @@ def test_drifted_header_does_not_load(db):
     load_latest(db, "ufc_event_details")
     snapshot(db, "ufc_event_details", bad)
     with pytest.raises(SchemaDriftError):
+        load_latest(db, "ufc_event_details")
+    assert db.execute("select count(*) from src.ufc_event_details").fetchone()[0] == 2
+
+
+def test_load_that_fails_midway_keeps_previous_rows(db):
+    full = fixture_bytes("ufc_event_details")
+    snapshot(db, "ufc_event_details", full)
+    load_latest(db, "ufc_event_details")
+    # passes the header and shrink checks, but Postgres text can't hold a NUL byte, so the copy itself fails
+    snapshot(db, "ufc_event_details", full.rstrip() + b"\nUFC\x00301,x,y,z\n")
+    with pytest.raises(psycopg.DataError):
         load_latest(db, "ufc_event_details")
     assert db.execute("select count(*) from src.ufc_event_details").fetchone()[0] == 2

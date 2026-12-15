@@ -86,9 +86,9 @@ def load_latest(conn: psycopg.Connection, name: str) -> LoadResult:
     table = sql.Identifier("src", name)
     columns = [column_name(h) for h in header] + ["_row_num", "_snapshot_sha"]
     try:
-        conn.execute(sql.SQL("drop table if exists {}").format(table))
+        # Refill the table in place: dbt's staging views read from it, so Postgres refuses to drop it.
         conn.execute(
-            sql.SQL("create table {} ({})").format(
+            sql.SQL("create table if not exists {} ({})").format(
                 table,
                 sql.SQL(", ").join(
                     sql.SQL("{} {}").format(sql.Identifier(c), sql.SQL("int" if c == "_row_num" else "text"))
@@ -96,6 +96,7 @@ def load_latest(conn: psycopg.Connection, name: str) -> LoadResult:
                 ),
             )
         )
+        conn.execute(sql.SQL("truncate {}").format(table))
         with conn.cursor().copy(
             sql.SQL("copy {} ({}) from stdin").format(table, sql.SQL(", ").join(map(sql.Identifier, columns)))
         ) as copy:
