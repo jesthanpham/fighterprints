@@ -1,4 +1,4 @@
-"""Run the pipeline without Dagster: python -m ufc.cli {fetch,load,identity,all}."""
+"""Run the pipeline without Dagster: python -m ufc.cli {fetch,load,identity,report,all}."""
 
 import argparse
 import sys
@@ -9,6 +9,7 @@ import httpx
 from ufc.config import FILES
 from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
+from ufc.identity.report import format_report, identity_report
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
 from ufc.ingest.load import load_latest
 
@@ -43,9 +44,12 @@ def dbt_build() -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ufc", description=__doc__)
-    parser.add_argument("step", choices=["fetch", "load", "identity", "all"])
+    parser.add_argument("step", choices=["fetch", "load", "identity", "report", "all"])
     step = parser.parse_args(argv).step
     with connect() as conn:
+        if step == "report":
+            print(format_report(identity_report(conn)))
+            return 0
         ensure_schemas(conn)
         if step in ("fetch", "all"):
             fetch(conn)

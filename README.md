@@ -78,13 +78,17 @@ The stats files name fighters but don't identify them, and names collide: there 
 4. **Fuzzy match** (≥ 92 similarity) within the same weight class (`"Rafael Cerquiera"` → Rafael Cerqueira).
 5. Otherwise **unresolved**: recorded, warned about, and excluded from fingerprints.
 
-Results on the real data (18,030 fighter appearances):
+Results on the real data (18,100 fighter appearances, as of the latest event in the data, 2026-12-12):
 
 | exact | exact + weight | exact + age | alias | normalized | fuzzy | unresolved |
 |---:|---:|---:|---:|---:|---:|---:|
-| 17,917 | 50 | 1 | 22 | 26 | 4 | **10 (0.06%)** |
+| 17,984 | 51 | 1 | 23 | 26 | 4 | **11 (0.06%)** |
 
-The 10 unresolved appearances belong to fighters missing from the upstream fighter list.
+- 99.4% (17,984 of 18,100) match on the plain name; 99.94% resolve overall.
+- 116 appearances needed more than a plain name match; the fallback tiers resolved 105 of them.
+- The 11 unresolved appearances belong to fighters missing from the upstream fighter list.
+
+Reproduce these numbers against your local database with `uv run python -m ufc.cli report`.
 
 ## How to read a print
 
