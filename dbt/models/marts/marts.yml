@@ -15,7 +15,13 @@ models:
     description: The renderer contract. One row per fighter with every input the fingerprint uses.
     columns:
       - name: fighter_id
-        data_tests: [unique, not_null]
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_fighters')
+                field: fighter_id
       - name: archetype
         data_tests:
           - not_null
@@ -40,6 +46,18 @@ models:
 
   - name: fighter_fight_timeline
     description: Every fight per fighter, in order (fight_seq 1 = debut).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [fighter_id, fight_seq]
+    columns:
+      - name: fighter_id
+        data_tests: [not_null]
+      - name: result
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [W, L, D, NC]
 
   - name: fighter_style_vector
     description: >

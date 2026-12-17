@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: int_fighter_fight
+    description: One row per resolved fighter per fight, with their own stat totals and their opponent's.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [fighter_id, fight_id]
+    columns:
+      - name: fighter_id
+        data_tests: [not_null]
+      - name: fight_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_fights')
+                field: fight_id
+      - name: result
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [W, L, D, NC]

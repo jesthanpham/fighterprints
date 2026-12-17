@@ -21,6 +21,13 @@ models:
 
   - name: stg_fight_round_stats
     description: One row per fighter per round, "X of Y" split into landed/attempted, control time in seconds.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [fight_id, round_num, fighter_name]
+    columns:
+      - name: fight_id
+        data_tests: [not_null]
 
   - name: stg_fighters
     description: One row per fighter, from the tale-of-the-tape file.
@@ -35,6 +42,19 @@ models:
 
   - name: stg_fighter_identity
     description: Which fighter_id each name in each fight resolved to, and how.
+    columns:
+      - name: fighter_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_fighters')
+                field: fighter_id
+      - name: method
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [exact, exact_weight, exact_age, alias, normalized, fuzzy, unresolved]
 
 unit_tests:
   - name: stg_fights_groups_methods

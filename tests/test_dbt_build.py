@@ -44,3 +44,14 @@ def test_changed_files_reload_under_existing_dbt_views(db):
     assert db.execute(
         "select event_name from staging.stg_events where event_id = 'e301'"
     ).fetchone() == ("UFC 301: New vs. Newer",)
+
+
+def test_grain_test_catches_a_duplicated_fight(db):
+    """The unique_combination test fails when a fighter's timeline repeats a fight_seq (a join fan-out)."""
+    load_fixture_csvs(db)
+    build_identity(db)
+    assert dbt("build", "--select", "+fighter_fight_timeline", "--indirect-selection", "cautious")
+    db.rollback()
+    db.execute("insert into marts.fighter_fight_timeline select * from marts.fighter_fight_timeline limit 1")
+    db.commit()
+    assert not dbt("test", "--select", "fighter_fight_timeline,test_name:unique_combination")
