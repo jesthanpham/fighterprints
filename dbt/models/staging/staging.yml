@@ -12,6 +12,14 @@ models:
     columns:
       - name: fight_id
         data_tests: [unique, not_null]
+      - name: event_id
+        description: >
+          NULL when no listing of the fight matches an event in the events file (e.g. a Road to UFC card
+          missing upstream). The fight still counts, but its mark on the print has no date.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: method_group
         data_tests:
           - not_null
