@@ -6,7 +6,7 @@
 
 **Live:** https://fighterprints.up.railway.app · the pipeline re-runs in the cloud every Sunday.
 
-It ingests the full UFC stats history (798 events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, resolves who's who across files that only name fighters, and publishes a data contract that a web page renders into a realistic inked fingerprint. Every ridge on the print traces back to a row in the database.
+It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, resolves who's who across files that only name fighters, and publishes a data contract that a web page renders into a realistic inked fingerprint. Every ridge on the print traces back to a row in the database.
 
 ![Khabib Nurmagomedov vs Max Holloway](docs/img/compare.jpg)
 
@@ -66,7 +66,7 @@ flowchart LR
 | **Identity resolution** | Matches every "name in a fight" to a fighter ID (details below). | The stats files have **no fighter IDs**, and some names are shared. |
 | **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. | Messy text becomes typed, trustworthy columns. |
 | **dbt marts** | Career rates (per minute / per 15 min), accuracy and defense, finish rate, rule-based style archetypes, UFC-wide style percentiles, and the renderer contract. | One clean, tested data product for the app. |
-| **Checks** | 33 dbt data tests (keys, landed ≤ attempted, 2 fighters per fight, strike splits add up, unresolved-name rate, data freshness), 6 dbt unit tests on the parsing and percentile logic, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks, not as wrong charts. |
+| **Checks** | 49 dbt data tests (keys and model grains, foreign keys, landed ≤ attempted, 2 fighters per fight, strike splits add up, unresolved-name rate, data freshness), 6 dbt unit tests on the parsing and percentile logic, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks, not as wrong charts. |
 
 ### Identity resolution
 
@@ -143,6 +143,8 @@ docker compose up -d postgres
 uv run pytest
 node --test 'app/components/fingerprint/*.test.mjs'
 ```
+
+The tests use a separate `ufc_test` database on port 5433, which `docker compose` creates. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
 The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
