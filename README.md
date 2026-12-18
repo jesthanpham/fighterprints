@@ -87,7 +87,7 @@ Results on the real data (18,100 fighter appearances, as of the latest event in 
 
 - 99.4% (17,984 of 18,100) match on the plain name; 99.94% resolve overall.
 - 116 appearances needed more than a plain name match; the fallback tiers resolved 106 of them.
-- The 10 unresolved appearances have names that match nobody on the upstream fighter list.
+- The 10 unresolved appearances belong to 7 fighters missing from the upstream file of heights, weights and birth dates, which the matching uses. Six of them are in a second upstream file that lists names only.
 
 Reproduce these numbers against your local database with `uv run python -m ufc.cli report`.
 
