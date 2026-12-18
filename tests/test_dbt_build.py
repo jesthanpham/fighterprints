@@ -55,3 +55,25 @@ def test_grain_test_catches_a_duplicated_fight(db):
     db.execute("insert into marts.fighter_fight_timeline select * from marts.fighter_fight_timeline limit 1")
     db.commit()
     assert not dbt("test", "--select", "fighter_fight_timeline,test_name:unique_combination")
+
+
+def test_build_replaces_existing_views_with_tables(db):
+    """Databases built before these models became tables still have views under those names."""
+    load_fixture_csvs(db)
+    build_identity(db)
+    db.execute("create schema if not exists staging")
+    db.execute("create schema if not exists intermediate")
+    for schema, name in [("staging", "stg_fights"), ("staging", "stg_fight_round_stats"), ("intermediate", "int_fighter_fight")]:
+        db.execute(f"create view {schema}.{name} as select 1 as stale")
+    db.commit()
+
+    assert dbt("build")
+    db.rollback()
+    kinds = dict(db.execute(
+        "select table_name, table_type from information_schema.tables"
+        " where table_name in ('stg_fights', 'stg_fight_round_stats', 'int_fighter_fight', 'stg_events')"
+    ).fetchall())
+    assert kinds == {
+        "stg_fights": "BASE TABLE", "stg_fight_round_stats": "BASE TABLE",
+        "int_fighter_fight": "BASE TABLE", "stg_events": "VIEW",
+    }

@@ -1,3 +1,4 @@
+{{ config(materialized='table', post_hook='analyze {{ this }}') }}
 -- One row per fight. Upstream can list a fight more than once (e.g. a renamed event), so dedupe by fight URL.
 with results as (
     select

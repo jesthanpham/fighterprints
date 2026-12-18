@@ -1,3 +1,4 @@
+{{ config(materialized='table') }}
 -- One row per resolved fighter per fight: their result, their own stat totals, and their opponent's
 -- totals (= what they absorbed). Fights where we couldn't resolve the fighter are left out.
 -- fight_seq orders by date, then by position on the upstream card: it lists newest first, so a higher

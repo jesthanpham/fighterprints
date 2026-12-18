@@ -1,3 +1,4 @@
+{{ config(materialized='table', post_hook='analyze {{ this }}') }}
 -- One row per fighter per round. Stats are keyed by (event name, bout) only, so map them to a fight_id
 -- through every listing in fight_details (a fight can be listed under two event names), then attach
 -- the resolved fighter_id.
