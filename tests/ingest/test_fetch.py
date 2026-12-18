@@ -94,3 +94,15 @@ def test_save_snapshot_is_idempotent(db):
     assert save_snapshot(db, _file(b"A\n2\n")) is True
     count = db.execute("select count(*) from raw.file_snapshots where file_name = 'test_file'").fetchone()[0]
     assert count == 2
+
+
+def test_fetch_downloads_from_the_pinned_commit():
+    """A push to main mid-run must not mix versions: every file comes from the SHA latest_commit returned."""
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        return httpx.Response(200, content=b"A\n1\n")
+
+    fetch_file(client_for(handler), "ufc_fighter_tott", "deadbeef")
+    assert seen == ["https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats/deadbeef/ufc_fighter_tott.csv"]
