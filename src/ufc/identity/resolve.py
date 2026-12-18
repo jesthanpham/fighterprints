@@ -4,7 +4,7 @@ Stats and bouts identify fighters by name only; the fighter list has IDs. Rules,
   1. exact name, one candidate                         -> exact
      exact name, several: weight matches the division  -> exact_weight
      exact name, several: only one aged 18-45 that day -> exact_age
-     exact name, several: one listed clearly nearest the bout's weight -> exact_weight
+     exact name, several: one listed clearly nearest the bout's weight -> exact_nearest_weight
   2. manual alias seed                                  -> alias
   3. normalized name (accents, hyphens, Jr./III)        -> normalized
   4. fuzzy match >= 92 within the same weight           -> fuzzy
@@ -98,7 +98,7 @@ def _disambiguate(cands: list[FighterRecord], app: Appearance, lbs: int | None) 
         by_distance = sorted(cands, key=lambda c: abs(c.weight_lbs - lbs))
         gap = abs(by_distance[1].weight_lbs - lbs) - abs(by_distance[0].weight_lbs - lbs)
         if gap >= NEAREST_WEIGHT_MARGIN_LBS:
-            return by_distance[0], "weight"
+            return by_distance[0], "nearest_weight"
     return None, ""
 
 

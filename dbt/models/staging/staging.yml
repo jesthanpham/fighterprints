@@ -62,7 +62,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [exact, exact_weight, exact_age, alias, normalized, fuzzy, unresolved]
+                values: [exact, exact_weight, exact_age, exact_nearest_weight, alias, normalized, fuzzy, unresolved]
 
 unit_tests:
   - name: stg_fights_groups_methods

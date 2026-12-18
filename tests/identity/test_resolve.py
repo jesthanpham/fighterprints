@@ -76,7 +76,7 @@ def test_unresolvable_is_recorded():
 def test_same_name_off_division_goes_to_the_clearly_nearest_weight():
     """UFC 243: a bantamweight bout (135) between a 125 lb and a 185 lb Bruno Silva, both of fighting age."""
     r = one("Bruno Silva", "Bantamweight Bout", [SILVA_125, SILVA_185], event_date=date(2019, 10, 5))
-    assert (r.fighter_id, r.method) == ("294aa73dbf37d281", "exact_weight")
+    assert (r.fighter_id, r.method) == ("294aa73dbf37d281", "exact_nearest_weight")
     r = one("Bruno Silva", "Bantamweight Bout", [SILVA_185, SILVA_125], event_date=date(2019, 10, 5))
     assert r.fighter_id == "294aa73dbf37d281"  # the order of the fighter list doesn't matter
 
