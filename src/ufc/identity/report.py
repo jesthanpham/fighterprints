@@ -2,7 +2,7 @@
 
 import psycopg
 
-HOW_ORDER = ("exact", "exact_weight", "exact_age", "alias", "normalized", "fuzzy", "unresolved")
+HOW_ORDER = ("exact", "exact_weight", "exact_age", "exact_nearest_weight", "alias", "normalized", "fuzzy", "unresolved")
 
 
 def identity_report(conn: psycopg.Connection) -> dict:

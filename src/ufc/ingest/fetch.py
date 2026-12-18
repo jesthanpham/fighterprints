@@ -70,7 +70,9 @@ def latest_commit(client: httpx.Client) -> tuple[str, datetime]:
 
 
 def fetch_file(client: httpx.Client, name: str, source_commit: str | None) -> FetchedFile:
-    content = _get(client, f"{SOURCE_BASE_URL}{name}.csv").content
+    # pin to the commit when we have one, so a push to main mid-run can't mix versions of the files
+    base = SOURCE_BASE_URL if source_commit is None else SOURCE_BASE_URL.removesuffix("main/") + f"{source_commit}/"
+    content = _get(client, f"{base}{name}.csv").content
     return FetchedFile(
         name=name,
         content=content,

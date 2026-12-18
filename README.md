@@ -37,7 +37,7 @@ It runs on [Railway](https://railway.com) as three services built from the same 
 |---|---|---|
 | **Postgres** | The warehouse: snapshots, source tables, dbt layers, and Dagster's run history | Always on |
 | **web** | The public site (`UFC_ROLE=web`) | Always on |
-| **pipeline** | One full Dagster run, every asset and check, then exits (`UFC_ROLE=pipeline`) | Railway cron, Sundays 15:00 UTC (10:00 Toronto) |
+| **pipeline** | One full Dagster run, every asset and check, then exits (`UFC_ROLE=pipeline`) | Railway cron, Sundays 15:00 UTC (10:00 in Toronto, 11:00 in summer) |
 
 Deploy with `./scripts/deploy.sh` (it uploads the committed code to both services). Railway's **Cron Runs** tab shows the schedule, past runs and a **Run now** button.
 
@@ -64,15 +64,16 @@ flowchart LR
 | **Header contract** | Each file has an exact expected column list. A renamed or missing column fails loudly. | Upstream schema changes are caught instead of loading garbage. |
 | **Shrink guard** | Refuses a file with fewer than 90% of the previous load's rows. The old table stays in place. | A truncated or broken upstream file can't wipe good data. |
 | **Identity resolution** | Matches every "name in a fight" to a fighter ID (details below). | The stats files have **no fighter IDs**, and some names are shared. |
-| **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. | Messy text becomes typed, trustworthy columns. |
+| **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. The heavily reused models are tables, not views, which cut a full dbt build on the real data from about 90 s to 8 s. | Messy text becomes typed, trustworthy columns. |
 | **dbt marts** | Career rates (per minute / per 15 min), accuracy and defense, finish rate, rule-based style archetypes, UFC-wide style percentiles, and the renderer contract. | One clean, tested data product for the app. |
-| **Checks** | 50 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, unresolved-name rate, data freshness), 6 dbt unit tests on the parsing and percentile logic, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks, not as wrong charts. |
+| **Fight order and rematches** | Fights on the same night follow their position on the upstream card. A bout fought twice on one card (Sakuraba vs Silveira, UFC Ultimate Japan) gets each fight's own stats. | Early tournaments had up to four fights a night, so order and pairing can't come from the date and names alone. |
+| **Checks** | 51 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, a loss on a one-night tournament card is that fighter's last fight of the night, unresolved-name rate, data freshness), 8 dbt unit tests on parsing, fight order, rematches and percentiles, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks. A failed check on an early layer stops the tables after it from being rebuilt; a check on a mart runs just after that mart was replaced. |
 
 ### Identity resolution
 
 The stats files name fighters but don't identify them, and names collide: there are two Bruno Silvas (a 125 lb flyweight and a 185 lb middleweight). Each appearance is resolved in order:
 
-1. **Exact name.** If several fighters share it, pick the one whose weight matches the bout's division, then the one of fighting age on the event date.
+1. **Exact name.** If several fighters share it, pick the one whose weight matches the bout's division, then the one of fighting age on the event date, then the one listed clearly nearest that weight (at least 20 lb nearer than the next).
 2. **Manual aliases** for nicknames rules can't guess (`"Patricio Pitbull"` → Patricio Freire), in [`aliases.csv`](src/ufc/identity/aliases.csv).
 3. **Normalized name:** accents, hyphens and suffixes removed (`"Kai Kamaka III"` → `"kai kamaka"`).
 4. **Fuzzy match** (≥ 92 similarity) within the same weight class (`"Rafael Cerquiera"` → Rafael Cerqueira).
@@ -80,15 +81,17 @@ The stats files name fighters but don't identify them, and names collide: there 
 
 Results on the real data (18,100 fighter appearances, as of the latest event in the data, 2026-12-12):
 
-| exact | exact + weight | exact + age | alias | normalized | fuzzy | unresolved |
-|---:|---:|---:|---:|---:|---:|---:|
-| 17,984 | 51 | 1 | 23 | 26 | 4 | **11 (0.06%)** |
+| exact | exact + weight | exact + age | exact + nearest weight | alias | normalized | fuzzy | unresolved |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 17,984 | 51 | 1 | 1 | 23 | 26 | 4 | **10 (0.06%)** |
 
 - 99.4% (17,984 of 18,100) match on the plain name; 99.94% resolve overall.
-- 116 appearances needed more than a plain name match; the fallback tiers resolved 105 of them.
-- The 11 unresolved appearances belong to fighters missing from the upstream fighter list.
+- 116 appearances needed more than a plain name match; the fallback tiers resolved 106 of them.
+- The 10 unresolved appearances belong to 7 fighters missing from the upstream file of heights, weights and birth dates, which the matching uses. Six of them are in a second upstream file that lists names only.
 
 Reproduce these numbers against your local database with `uv run python -m ufc.cli report`.
+
+The page checks its database connection on every load and reconnects by itself after a restart.
 
 ## How to read a print
 

@@ -1,5 +1,8 @@
+{{ config(materialized='table') }}
 -- One row per resolved fighter per fight: their result, their own stat totals, and their opponent's
 -- totals (= what they absorbed). Fights where we couldn't resolve the fighter are left out.
+-- fight_seq orders by date, then by position on the upstream card: it lists newest first, so a higher
+-- source_row_num is an earlier fight on the night (fight_id is a hash and says nothing about order).
 with fights as (
     select * from {{ ref('stg_fights') }}
 ),
@@ -44,7 +47,7 @@ select
     r.fight_id,
     f.event_name,
     f.event_date,
-    row_number() over (partition by r.fighter_id order by f.event_date nulls last, r.fight_id) as fight_seq,
+    row_number() over (partition by r.fighter_id order by f.event_date nulls last, f.source_row_num desc, r.fight_id) as fight_seq,
     r.result,
     f.method_group,
     f.end_round,

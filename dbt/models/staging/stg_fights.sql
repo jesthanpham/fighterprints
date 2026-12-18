@@ -1,3 +1,4 @@
+{{ config(materialized='table', post_hook='analyze {{ this }}') }}
 -- One row per fight. Upstream can list a fight more than once (e.g. a renamed event), so dedupe by fight URL.
 with results as (
     select
@@ -10,6 +11,7 @@ with results as (
         {{ to_int('round') }}                    as end_round,
         {{ mmss_to_seconds('time') }}                as end_time_s,
         {{ clean('time_format') }}                   as time_format,
+        _row_num                                     as source_row_num,
         row_number() over (partition by {{ id_from_url('url') }} order by _row_num) as dup_rank
     from {{ source('src', 'ufc_fight_results') }}
 ),
@@ -48,6 +50,7 @@ select
     r.end_round,
     r.end_time_s,
     r.time_format,
+    r.source_row_num,
     {{ elapsed_seconds('r.end_round', 'r.end_time_s', 'r.time_format') }} as elapsed_s
 from results r
 left join fight_event fe on fe.fight_id = r.fight_id

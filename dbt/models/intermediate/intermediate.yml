@@ -23,3 +23,35 @@ models:
           - accepted_values:
               arguments:
                 values: [W, L, D, NC]
+
+unit_tests:
+  - name: int_fighter_fight_orders_same_day_fights_by_card_position
+    description: >
+      A tournament night: X wins the semifinal and loses the final. Their fight ids sort the other way,
+      so the order must come from the position upstream lists the fights in (newest first, so a higher
+      _row_num is an earlier fight), not from the id.
+    model: int_fighter_fight
+    given:
+      - input: ref('stg_fights')
+        rows:
+          - {fight_id: "a1", event_name: "T1", event_date: "1994-01-01", fighter_a_name: "X", fighter_b_name: "Z", outcome_a: "L", outcome_b: "W", method_group: "KO_TKO", source_row_num: 1}
+          - {fight_id: "z2", event_name: "T1", event_date: "1994-01-01", fighter_a_name: "X", fighter_b_name: "Y", outcome_a: "W", outcome_b: "L", method_group: "SUB", source_row_num: 2}
+          - {fight_id: "m3", event_name: "T0", event_date: "1993-06-01", fighter_a_name: "X", fighter_b_name: "Q", outcome_a: "W", outcome_b: "L", method_group: "DEC", source_row_num: 9}
+      - input: ref('stg_fight_round_stats')
+        rows: []
+      - input: ref('stg_fighter_identity')
+        rows:
+          - {fight_id: "a1", name_as_written: "X", fighter_id: "x"}
+          - {fight_id: "a1", name_as_written: "Z", fighter_id: "z"}
+          - {fight_id: "z2", name_as_written: "X", fighter_id: "x"}
+          - {fight_id: "z2", name_as_written: "Y", fighter_id: "y"}
+          - {fight_id: "m3", name_as_written: "X", fighter_id: "x"}
+          - {fight_id: "m3", name_as_written: "Q", fighter_id: "q"}
+    expect:
+      rows:
+        - {fighter_id: "x", fight_id: "m3", fight_seq: 1, result: "W"}
+        - {fighter_id: "x", fight_id: "z2", fight_seq: 2, result: "W"}
+        - {fighter_id: "x", fight_id: "a1", fight_seq: 3, result: "L"}
+        - {fighter_id: "y", fight_id: "z2", fight_seq: 1, result: "L"}
+        - {fighter_id: "z", fight_id: "a1", fight_seq: 1, result: "W"}
+        - {fighter_id: "q", fight_id: "m3", fight_seq: 1, result: "L"}

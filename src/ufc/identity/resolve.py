@@ -4,6 +4,7 @@ Stats and bouts identify fighters by name only; the fighter list has IDs. Rules,
   1. exact name, one candidate                         -> exact
      exact name, several: weight matches the division  -> exact_weight
      exact name, several: only one aged 18-45 that day -> exact_age
+     exact name, several: one listed clearly nearest the bout's weight -> exact_nearest_weight
   2. manual alias seed                                  -> alias
   3. normalized name (accents, hyphens, Jr./III)        -> normalized
   4. fuzzy match >= 92 within the same weight           -> fuzzy
@@ -20,6 +21,8 @@ from rapidfuzz import fuzz
 
 FUZZY_THRESHOLD = 92
 AGE_WINDOW = (18, 45)
+# Last tie-break among same-name fighters: the nearest listed weight must beat the runner-up by this many lb.
+NEAREST_WEIGHT_MARGIN_LBS = 20
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 # Longest names first so "Light Heavyweight" wins over "Heavyweight" and "Lightweight".
 DIVISIONS = sorted(
@@ -80,7 +83,7 @@ def _age_on(dob: date | None, when: date | None) -> int | None:
 
 
 def _disambiguate(cands: list[FighterRecord], app: Appearance, lbs: int | None) -> tuple[FighterRecord | None, str]:
-    """Pick one of several same-name candidates: by weight first, then by age."""
+    """Pick one of several same-name candidates: exact weight, then age, then a clearly nearest weight."""
     if lbs is not None:
         by_weight = [c for c in cands if c.weight_lbs == lbs]
         if len(by_weight) == 1:
@@ -89,6 +92,13 @@ def _disambiguate(cands: list[FighterRecord], app: Appearance, lbs: int | None) 
     by_age = [c for c in cands if (a := _age_on(c.dob, app.event_date)) is not None and low <= a <= high]
     if len(by_age) == 1:
         return by_age[0], "age"
+    # Fighters often move up or down a division, so a bout weight no candidate is listed at can still point to one
+    # of them. Only when every weight is known and one candidate is nearer by the margin; close calls stay open.
+    if lbs is not None and all(c.weight_lbs is not None for c in cands):
+        by_distance = sorted(cands, key=lambda c: abs(c.weight_lbs - lbs))
+        gap = abs(by_distance[1].weight_lbs - lbs) - abs(by_distance[0].weight_lbs - lbs)
+        if gap >= NEAREST_WEIGHT_MARGIN_LBS:
+            return by_distance[0], "nearest_weight"
     return None, ""
 
 

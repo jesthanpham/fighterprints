@@ -71,3 +71,36 @@ def test_unresolvable_is_recorded():
     r = one("Nobody Known", "Lightweight Bout", [FighterRecord("aa01", "Alan Alpha", 155, None)])
     assert (r.fighter_id, r.method) == (None, "unresolved")
     assert r.name_as_written == "Nobody Known"
+
+
+def test_same_name_off_division_goes_to_the_clearly_nearest_weight():
+    """UFC 243: a bantamweight bout (135) between a 125 lb and a 185 lb Bruno Silva, both of fighting age."""
+    r = one("Bruno Silva", "Bantamweight Bout", [SILVA_125, SILVA_185], event_date=date(2019, 10, 5))
+    assert (r.fighter_id, r.method) == ("294aa73dbf37d281", "exact_nearest_weight")
+    r = one("Bruno Silva", "Bantamweight Bout", [SILVA_185, SILVA_125], event_date=date(2019, 10, 5))
+    assert r.fighter_id == "294aa73dbf37d281"  # the order of the fighter list doesn't matter
+
+
+def test_nearest_weight_leaves_a_close_call_unresolved():
+    # 155 is 30 lb from both
+    r = one("Bruno Silva", "Lightweight Bout", [SILVA_125, SILVA_185])
+    assert (r.fighter_id, r.method) == (None, "unresolved")
+    # 135 vs 125 and 155: nearer by only 10 lb, inside the margin
+    near = FighterRecord("n155", "Bruno Silva", 155, date(1990, 1, 1))
+    r = one("Bruno Silva", "Bantamweight Bout", [SILVA_125, near])
+    assert (r.fighter_id, r.method) == (None, "unresolved")
+
+
+def test_nearest_weight_needs_every_weight():
+    no_weight = FighterRecord("nw", "Bruno Silva", None, date(1990, 1, 1))
+    r = one("Bruno Silva", "Bantamweight Bout", [SILVA_125, no_weight])
+    assert (r.fighter_id, r.method) == (None, "unresolved")
+    r = one("Bruno Silva", "Catch Weight Bout", [SILVA_125, SILVA_185])  # the bout has no weight either
+    assert (r.fighter_id, r.method) == (None, "unresolved")
+
+
+def test_age_still_comes_before_nearest_weight():
+    old = FighterRecord("old", "Bruno Silva", 140, date(1950, 1, 1))  # nearest weight, but 69 on the day
+    young = FighterRecord("young", "Bruno Silva", 185, date(1990, 1, 1))
+    r = one("Bruno Silva", "Bantamweight Bout", [old, young], event_date=date(2019, 10, 5))
+    assert (r.fighter_id, r.method) == ("young", "exact_age")
