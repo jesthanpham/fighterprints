@@ -170,3 +170,37 @@ unit_tests:
         - {fighter_id: "a1", fighter_name: "A One", nickname: "The Ace", height_in: 71, weight_lbs: 155, reach_in: 72, stance: "Orthodox", dob: "1995-01-01"}
         - {fighter_id: "b2", fighter_name: "B Two", nickname: null, height_in: null, weight_lbs: null, reach_in: null, stance: null, dob: null}
         - {fighter_id: "c3", fighter_name: "C Three", nickname: null, height_in: 72, weight_lbs: 185, reach_in: 74, stance: "Other", dob: "1989-07-13"}
+
+  - name: stg_fight_round_stats_pairs_a_repeated_bout_by_occurrence
+    description: >
+      The same bout listed twice on one card (two fight ids): each fight gets its own block of stat rows,
+      in listing order. A bout listed once keeps every one of its rows.
+    model: stg_fight_round_stats
+    given:
+      - input: source('src', 'ufc_fight_details')
+        rows:
+          - {event: "E1", bout: "A vs. B", url: "http://ufcstats.com/fight-details/r1", _row_num: 1}
+          - {event: "E1", bout: "C vs. D", url: "http://ufcstats.com/fight-details/s1", _row_num: 2}
+          - {event: "E1", bout: "A vs. B", url: "http://ufcstats.com/fight-details/r2", _row_num: 3}
+      - input: source('src', 'ufc_fight_stats')
+        rows:
+          - {event: "E1", bout: "A vs. B", round: "Round 1", fighter: "A", sig_str: "1 of 2", _row_num: 1}
+          - {event: "E1", bout: "A vs. B", round: "Round 1", fighter: "B", sig_str: "3 of 4", _row_num: 2}
+          - {event: "E1", bout: "C vs. D", round: "Round 1", fighter: "C", sig_str: "5 of 6", _row_num: 3}
+          - {event: "E1", bout: "C vs. D", round: "Round 1", fighter: "D", sig_str: "7 of 8", _row_num: 4}
+          - {event: "E1", bout: "A vs. B", round: "Round 1", fighter: "A", sig_str: "9 of 10", _row_num: 5}
+          - {event: "E1", bout: "A vs. B", round: "Round 1", fighter: "B", sig_str: "11 of 12", _row_num: 6}
+          - {event: "E1", bout: "A vs. B", round: "Round 2", fighter: "A", sig_str: "13 of 14", _row_num: 7}
+          - {event: "E1", bout: "A vs. B", round: "Round 2", fighter: "B", sig_str: "15 of 16", _row_num: 8}
+      - input: ref('stg_fighter_identity')
+        rows: []
+    expect:
+      rows:
+        - {fight_id: "r1", round_num: 1, fighter_name: "A", sig_landed: 1}
+        - {fight_id: "r1", round_num: 1, fighter_name: "B", sig_landed: 3}
+        - {fight_id: "s1", round_num: 1, fighter_name: "C", sig_landed: 5}
+        - {fight_id: "s1", round_num: 1, fighter_name: "D", sig_landed: 7}
+        - {fight_id: "r2", round_num: 1, fighter_name: "A", sig_landed: 9}
+        - {fight_id: "r2", round_num: 1, fighter_name: "B", sig_landed: 11}
+        - {fight_id: "r2", round_num: 2, fighter_name: "A", sig_landed: 13}
+        - {fight_id: "r2", round_num: 2, fighter_name: "B", sig_landed: 15}
