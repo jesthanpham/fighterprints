@@ -21,10 +21,13 @@ class DatabaseUnavailable(Exception):
 def is_healthy(conn: psycopg.Connection) -> bool:
     """A cheap check that the cached connection is open, idle (not inside a failed transaction) and answering."""
     try:
-        if conn.closed or conn.info.transaction_status != TransactionStatus.IDLE:
-            return False
-        conn.execute("select 1")
-        return conn.info.transaction_status == TransactionStatus.IDLE
+        # The connection is shared between sessions. Its status reads ACTIVE while another session's query is
+        # running, so take the connection's lock first: that waits for the query instead of mistaking it for damage.
+        with conn.lock:
+            if conn.closed or conn.info.transaction_status != TransactionStatus.IDLE:
+                return False
+        conn.execute("select 1")  # autocommit: leaves the connection idle
+        return True
     except psycopg.Error:
         return False
 

@@ -106,3 +106,34 @@ def test_cached_connection_is_rejected_when_closed_or_in_a_failed_transaction(bu
     finally:
         conn.close()
     assert not is_healthy(conn)
+
+
+def test_checking_a_connection_waits_for_a_query_another_session_is_running(monkeypatch):
+    """Two sessions share one connection: the health check of one must not close it under the other's query."""
+    import threading
+    import time
+
+    import psycopg
+
+    from app.conn import _validate
+
+    conn = psycopg.connect(TEST_DATABASE_URL, autocommit=True)
+    result = {}
+
+    def slow_query():
+        try:
+            result["row"] = conn.execute("select pg_sleep(1), 7").fetchone()[1]
+        except psycopg.Error as exc:
+            result["error"] = repr(exc)
+
+    thread = threading.Thread(target=slow_query)
+    thread.start()
+    time.sleep(0.3)  # the slow query is now in flight
+    try:
+        assert _validate(conn)
+        thread.join()
+        assert result == {"row": 7}
+        assert not conn.closed
+    finally:
+        thread.join()
+        conn.close()
