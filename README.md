@@ -10,7 +10,7 @@ It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fight
 
 ![Khabib Nurmagomedov vs Max Holloway](docs/img/compare.jpg)
 
-*Khabib (Wrestler: loop pattern, no KO losses so no creases) vs Max Holloway (Brawler: tented arch, one crease): a 48% style match. The site opens in **Forensic view**, which shows the working (below); switch it off for just the prints and the score.*
+*Khabib (Wrestler: loop pattern, no KO losses so no creases) vs Max Holloway (Brawler: tented arch, one crease): a 49% style match. The site opens in **Forensic view**, which shows the working (below); switch it off for just the prints and the score.*
 
 ---
 
@@ -118,11 +118,11 @@ Missing reach or stance (common for early-era fighters) falls back to a flagged 
 
 Each fighter is placed on 9 style dimensions as a **UFC-wide percentile** (the share of established fighters at or below them): striking volume, strikes absorbed, accuracy, defense, takedowns, control time, submission attempts, finish rate and where they aim (share of strikes to the head). Percentiles put very different stats on the same 0–100 scale, so no single stat dominates.
 
-**Similarity = 100 − the average percentile gap**, minus 10 if their style labels differ. Fighters without enough round stats to compare on at least 4 dimensions get no score. For example, Khabib vs Islam Makhachev scores 85%, Khabib vs Max Holloway 48%. The site labels it **style match**: it measures how two fighters fight, not how alike the drawings look.
+**Similarity = 100 − the average percentile gap**, minus 10 if their style labels differ. Fighters without enough round stats to compare on at least 4 dimensions get no score. For example, Khabib vs Islam Makhachev scores 85%, Khabib vs Max Holloway 49%. The site labels it **style match**: it measures how two fighters fight, not how alike the drawings look.
 
 ## Forensic view
 
-The site opens in **Forensic view**, the audit trail. The button under the prints switches it off, leaving just two prints and one number:
+The site opens in **Forensic view**, the audit trail. The checkbox beside the score switches it off, leaving just two prints and one number:
 
 - **Every fight appears as a mark** on the print. Shape shows the result (circle win, square loss, diamond draw or no contest) and colour the method (red KO/TKO, blue submission, grey decision).
 - **Hovering a mark** (magnifying-glass cursor) names the fight behind it: opponent, event, date, round and time.
