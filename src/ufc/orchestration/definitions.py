@@ -33,7 +33,7 @@ from ufc.config import FILES, database_url
 from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
-from ufc.ingest.load import load_latest
+from ufc.ingest.load import load_all
 
 ROOT = Path(__file__).resolve().parents[3]
 FRESHNESS_LIMIT = timedelta(days=7)
@@ -78,7 +78,7 @@ SRC_KEYS = {name: AssetKey(["src", name]) for name in FILES}
 )
 def src_tables(context: AssetExecutionContext, db: PostgresResource):
     with db.connect() as conn:
-        results = [load_latest(conn, name) for name in FILES]  # raises (and fails the run) on drift or shrink
+        results = load_all(conn, FILES)  # all 6 or none; raises (and fails the run) on drift or shrink
     for r in results:
         context.log.info(f"{r.file_name}: {'unchanged' if r.skipped else f'{r.row_count} rows'}")
         yield MaterializeResult(asset_key=SRC_KEYS[r.file_name], metadata={

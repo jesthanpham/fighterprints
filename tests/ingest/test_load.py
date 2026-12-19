@@ -1,8 +1,16 @@
 import psycopg
 import pytest
 
-from tests.helpers import fixture_bytes, snapshot
-from ufc.ingest.load import SchemaDriftError, ShrinkGuardError, column_name, load_latest, validate_header
+from tests.helpers import fixture_bytes, load_fixture_csvs, snapshot
+from ufc.config import FILES
+from ufc.ingest.load import (
+    SchemaDriftError,
+    ShrinkGuardError,
+    column_name,
+    load_all,
+    load_latest,
+    validate_header,
+)
 
 
 def test_column_name_examples():
@@ -98,3 +106,72 @@ def test_load_that_fails_midway_keeps_previous_rows(db):
     with pytest.raises(psycopg.DataError):
         load_latest(db, "ufc_event_details")
     assert db.execute("select count(*) from src.ufc_event_details").fetchone()[0] == 2
+
+
+def table_state(db):
+    """Every src table's rows (in order) and the load log: what an all-or-nothing load must leave alone."""
+    tables = {name: db.execute(f"select * from src.{name} order by _row_num").fetchall() for name in FILES}
+    log = db.execute("select file_name, sha256, row_count from src.load_log order by id").fetchall()
+    return tables, log
+
+
+def new_versions_of_the_first_three_files(db):
+    """A newer upstream version of files 1-3 (same size, changed text), snapshotted but not loaded."""
+    for name, old, new in (
+        ("ufc_event_details", b"Las Vegas", b"Paris"),
+        ("ufc_fight_details", b"Alan Alpha vs. Ben Beta", b"Alan Alpha vs. Benjamin Beta"),
+        ("ufc_fight_results", b"Herb Dean", b"Mike Beltran"),
+    ):
+        content = fixture_bytes(name)
+        assert old in content, name
+        snapshot(db, name, content.replace(old, new))
+
+
+def test_load_all_loads_every_file_once(db):
+    for name in FILES:
+        snapshot(db, name, fixture_bytes(name))
+    results = load_all(db, FILES)
+    assert [r.file_name for r in results] == list(FILES)
+    assert not any(r.skipped for r in results)
+    assert db.execute("select count(*) from src.load_log").fetchone()[0] == len(FILES)
+    assert all(r.skipped for r in load_all(db, FILES))
+
+
+def test_shrink_on_a_later_file_leaves_every_table_as_it_was(db):
+    load_fixture_csvs(db)
+    before = table_state(db)
+    new_versions_of_the_first_three_files(db)
+    stats = fixture_bytes("ufc_fight_stats")
+    snapshot(db, "ufc_fight_stats", b"\n".join(stats.splitlines()[:6]) + b"\n")  # file 4 shrinks
+    with pytest.raises(ShrinkGuardError):
+        load_all(db, FILES)
+    assert table_state(db) == before
+
+
+def test_schema_drift_on_the_last_file_leaves_every_table_as_it_was(db):
+    load_fixture_csvs(db)
+    before = table_state(db)
+    new_versions_of_the_first_three_files(db)
+    snapshot(db, "ufc_fighter_tott", b"FIGHTER,HEIGHT,WEIGHT,REACH_IN,STANCE,DOB,URL\nx,x,x,x,x,x,x\n")
+    with pytest.raises(SchemaDriftError):
+        load_all(db, FILES)
+    assert table_state(db) == before
+
+
+def test_a_failed_copy_on_a_later_file_rolls_back_the_earlier_files(db):
+    load_fixture_csvs(db)
+    before = table_state(db)
+    new_versions_of_the_first_three_files(db)
+    # passes every check, but Postgres text can't hold a NUL byte, so the copy itself fails
+    snapshot(db, "ufc_fight_stats", fixture_bytes("ufc_fight_stats").rstrip() + b"\nUFC\x00,x,1,x" + b",x" * 15 + b"\n")
+    with pytest.raises(psycopg.DataError):
+        load_all(db, FILES)
+    assert table_state(db) == before
+
+
+def test_when_every_file_is_valid_all_of_them_move_together(db):
+    load_fixture_csvs(db)
+    new_versions_of_the_first_three_files(db)
+    results = load_all(db, FILES)
+    assert [r.skipped for r in results] == [False, False, False, True, True, True]
+    assert db.execute("select referee from src.ufc_fight_results where _row_num = 1").fetchone()[0] == "Mike Beltran"

@@ -11,7 +11,7 @@ from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
 from ufc.identity.report import format_report, identity_report
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
-from ufc.ingest.load import load_latest
+from ufc.ingest.load import load_all
 
 DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
 
@@ -26,8 +26,8 @@ def fetch(conn) -> None:
 
 
 def load(conn) -> None:
-    for name in FILES:
-        r = load_latest(conn, name)
+    for r in load_all(conn, FILES):
+        name = r.file_name
         print(f"{name}: {'skipped (unchanged)' if r.skipped else f'loaded {r.row_count} rows'}")
 
 

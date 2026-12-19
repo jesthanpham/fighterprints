@@ -59,10 +59,10 @@ flowchart LR
 
 | Stage | What it does | Why it matters |
 |---|---|---|
-| **Download** | Fetches the 6 CSVs and the upstream commit SHA. Retries 3× with exponential backoff. | A flaky network doesn't fail the run. |
+| **Download** | Fetches the 6 CSVs and the upstream commit SHA. Makes up to 3 attempts per request (2 retries) with exponential backoff. | A flaky network doesn't fail the run. |
 | **Snapshots** | Stores each *distinct* version of each file (by SHA-256). Re-fetching unchanged data is a no-op. | Full history, idempotent reruns, and the raw data can always be reprocessed. |
 | **Header contract** | Each file has an exact expected column list. A renamed or missing column fails loudly. | Upstream schema changes are caught instead of loading garbage. |
-| **Shrink guard** | Refuses a file with fewer than 90% of the previous load's rows. The old table stays in place. | A truncated or broken upstream file can't wipe good data. |
+| **Shrink guard** | Refuses a file with fewer than 90% of the previous load's rows. The old table stays in place. All 6 files are checked first and loaded in one transaction, so a failure in any file leaves every table as it was. | A truncated or broken upstream file can't wipe good data. |
 | **Identity resolution** | Matches every "name in a fight" to a fighter ID (details below). | The stats files have **no fighter IDs**, and some names are shared. |
 | **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. The heavily reused models are tables, not views, which cut a full dbt build on the real data from about 90 s to 8 s. | Messy text becomes typed, trustworthy columns. |
 | **dbt marts** | Career rates (per minute / per 15 min), accuracy and defense, finish rate, rule-based style archetypes, UFC-wide style percentiles, and the renderer contract. | One clean, tested data product for the app. |
@@ -154,7 +154,7 @@ uv run pytest
 node --test 'app/components/fingerprint/*.test.mjs'
 ```
 
-The tests use a separate `ufc_test` database on port 5433, which `docker compose` creates. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
+The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume; on an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
 The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
