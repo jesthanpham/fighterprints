@@ -48,9 +48,9 @@ def test_page_explains_nothing():
         assert tell not in visible
 
 
-def test_prints_sit_on_the_page_without_a_card():
+def test_prints_sit_on_plain_paper_without_a_card():
     css = re.search(r"\.print\s*\{(.*?)\}", INDEX_HTML, re.DOTALL).group(1)
-    assert "background" not in css and "box-shadow" not in css
+    assert "box-shadow" not in css and "border" not in css and "radius" not in css
 
 
 def test_frame_stays_alive_and_redraws_only_changed_prints():
@@ -70,22 +70,23 @@ def test_score_is_labelled_style_match():
     assert ">style match<" in INDEX_HTML and ">similar<" not in INDEX_HTML
 
 
-def test_prints_stack_on_phones():
-    assert "@media (max-width: 560px)" in INDEX_HTML
+def test_prints_stay_side_by_side_on_phones():
+    phone = INDEX_HTML.split("@media (max-width: 640px)")[1]
+    assert re.search(r"\.sheet\s*\{\s*grid-template-columns:\s*1fr 1fr", phone)
 
 
 def test_forensic_view_is_a_toggle_that_starts_on():
     assert 'id="forensic"' in INDEX_HTML and ">Forensic view<" in INDEX_HTML
     assert '<body class="forensic">' in INDEX_HTML                                  # on when the page opens
-    assert 'aria-pressed="true">Forensic view<' in INDEX_HTML
+    assert re.search(r'aria-pressed="true">(<span[^>]*></span>)?Forensic view<', INDEX_HTML)
     assert re.search(r"\.print svg\s*\{[^}]*display:\s*none", INDEX_HTML)          # off once toggled
     assert re.search(r"body\.forensic \.print svg\s*\{[^}]*display:\s*block", INDEX_HTML)
 
 
 def test_explainer_and_tooltip_only_show_in_forensic_view():
     assert 'id="explain"' in INDEX_HTML and 'id="tip"' in INDEX_HTML
-    assert re.search(r"#explain\s*\{[^}]*display:\s*none", INDEX_HTML)
-    assert re.search(r"body\.forensic #explain\s*\{[^}]*display:\s*block", INDEX_HTML)
+    assert re.search(r"#explain\b[^{]*\{[^}]*display:\s*none", INDEX_HTML)
+    assert re.search(r"body\.forensic #explain\b[^{]*\{[^}]*display:\s*block", INDEX_HTML)
 
 
 def test_forensic_marks_show_a_magnifying_glass():
@@ -101,3 +102,10 @@ def test_score_breakdown_reaches_the_page_and_only_shows_in_forensic_view():
     assert 'id="match"' in INDEX_HTML
     assert re.search(r"#match\s*\{[^}]*display:\s*none", INDEX_HTML)
     assert re.search(r"body\.forensic #match\s*\{[^}]*display:\s*block", INDEX_HTML)
+
+
+def test_component_folder_carries_the_font_and_page_uses_it():
+    from app.render import build_component_dir
+
+    assert (build_component_dir() / "familjen-grotesk.woff2").stat().st_size > 1000
+    assert 'url("./familjen-grotesk.woff2")' in INDEX_HTML
