@@ -77,3 +77,27 @@ def test_build_replaces_existing_views_with_tables(db):
         "stg_fights": "BASE TABLE", "stg_fight_round_stats": "BASE TABLE",
         "int_fighter_fight": "BASE TABLE", "stg_events": "VIEW",
     }
+
+
+def test_a_fighter_named_by_details_keeps_none_of_another_persons_attributes(db):
+    from tests.identity.test_job import TYRELL, load_with_extras
+
+    load_with_extras(
+        db,
+        bouts=[("Tyrell Fortune vs. Alan Alpha", "Heavyweight Bout")],
+        tott=TYRELL,
+        details=[("tf01", "Tyrell,Fortune,")],
+    )
+    build_identity(db)
+    assert dbt("build", "--select", "staging", "--indirect-selection", "cautious")
+    db.rollback()
+    row = db.execute(
+        "select fighter_name, height_in, weight_lbs, reach_in, stance, dob from staging.stg_fighters "
+        "where fighter_id = 'tf01'"
+    ).fetchone()
+    assert row == ("Tyrell Fortune", None, None, None, None, None)
+    # his fight is attributed to him, and an ordinary fighter keeps every attribute
+    assert db.execute(
+        "select method from staging.stg_fighter_identity where name_as_written = 'Tyrell Fortune'"
+    ).fetchone() == ("details",)
+    assert db.execute("select weight_lbs, reach_in from staging.stg_fighters where fighter_id = 'aa01'").fetchone() == (155, 72)

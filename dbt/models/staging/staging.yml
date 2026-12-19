@@ -38,7 +38,9 @@ models:
         data_tests: [not_null]
 
   - name: stg_fighters
-    description: One row per fighter, from the tale-of-the-tape file.
+    description: >
+      One row per fighter, from the tale-of-the-tape file. Where the details file names the id as a different
+      person (src.fighter_name_conflict), the details name is used and the tape's attributes are left out.
     columns:
       - name: fighter_id
         data_tests: [unique, not_null]
@@ -62,7 +64,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [exact, exact_weight, exact_age, exact_nearest_weight, alias, normalized, fuzzy, unresolved]
+                values: [exact, exact_weight, exact_age, exact_nearest_weight, alias, normalized, fuzzy, details, unresolved]
 
 unit_tests:
   - name: stg_fights_groups_methods
@@ -165,11 +167,34 @@ unit_tests:
       - input: source('src', 'ufc_fighter_details')
         rows:
           - {first: "A", last: "One", nickname: "The Ace", url: "http://ufcstats.com/fighter-details/a1"}
+      - input: source('src', 'fighter_name_conflict')
+        rows: []
     expect:
       rows:
         - {fighter_id: "a1", fighter_name: "A One", nickname: "The Ace", height_in: 71, weight_lbs: 155, reach_in: 72, stance: "Orthodox", dob: "1995-01-01"}
         - {fighter_id: "b2", fighter_name: "B Two", nickname: null, height_in: null, weight_lbs: null, reach_in: null, stance: null, dob: null}
         - {fighter_id: "c3", fighter_name: "C Three", nickname: null, height_in: 72, weight_lbs: 185, reach_in: 74, stance: "Other", dob: "1989-07-13"}
+
+  - name: stg_fighters_name_conflict
+    description: >
+      An id whose heights-file name is a different person's: show the details-file name and leave out
+      the heights-file attributes, which are not this fighter's. Other fighters are untouched.
+    model: stg_fighters
+    given:
+      - input: source('src', 'ufc_fighter_tott')
+        rows:
+          - {fighter: "Regina Malpica", height: "5' 5\"", weight: "125 lbs.", reach: "65\"", stance: "Orthodox", dob: "Oct 19, 2004", url: "http://ufcstats.com/fighter-details/c1", _row_num: 1}
+          - {fighter: "D Four", height: "6' 0\"", weight: "185 lbs.", reach: "74\"", stance: "Southpaw", dob: "Jul 13, 1989", url: "http://ufcstats.com/fighter-details/d4", _row_num: 2}
+      - input: source('src', 'ufc_fighter_details')
+        rows:
+          - {first: "Tyrell", last: "Fortune", nickname: "The Ace", url: "http://ufcstats.com/fighter-details/c1"}
+      - input: source('src', 'fighter_name_conflict')
+        rows:
+          - {fighter_id: "c1", details_name: "Tyrell Fortune"}
+    expect:
+      rows:
+        - {fighter_id: "c1", fighter_name: "Tyrell Fortune", nickname: "The Ace", height_in: null, weight_lbs: null, reach_in: null, stance: null, dob: null}
+        - {fighter_id: "d4", fighter_name: "D Four", nickname: null, height_in: 72, weight_lbs: 185, reach_in: 74, stance: "Southpaw", dob: "1989-07-13"}
 
   - name: stg_fight_round_stats_pairs_a_repeated_bout_by_occurrence
     description: >

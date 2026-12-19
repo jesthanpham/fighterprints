@@ -86,12 +86,20 @@ def src_tables(context: AssetExecutionContext, db: PostgresResource):
         })
 
 
-@asset(key=AssetKey(["src", "fighter_identity"]), deps=list(SRC_KEYS.values()), group_name="ingest",
-       description="Resolve every fighter name in every fight to a fighter_id, recording how each was matched.")
-def fighter_identity(db: PostgresResource) -> MaterializeResult:
+@multi_asset(
+    specs=[AssetSpec(AssetKey(["src", name]), deps=list(SRC_KEYS.values()), group_name="ingest",
+                     description=text)
+           for name, text in (
+               ("fighter_identity", "Resolve every fighter name in every fight to a fighter_id, recording how each was matched."),
+               ("fighter_name_conflict", "Fighter ids the heights file names as a different person than the details file does."),
+           )],
+)
+def fighter_identity(db: PostgresResource):
     with db.connect() as conn:
         counts = build_identity(conn)
-    return MaterializeResult(metadata={f"matched_{k}": v for k, v in sorted(counts.items())})
+    yield MaterializeResult(asset_key=AssetKey(["src", "fighter_identity"]),
+                            metadata={f"matched_{k}": v for k, v in sorted(counts.items())})
+    yield MaterializeResult(asset_key=AssetKey(["src", "fighter_name_conflict"]))
 
 
 def freshness_result(committed_at: datetime, now: datetime) -> AssetCheckResult:

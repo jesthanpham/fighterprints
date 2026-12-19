@@ -14,3 +14,4 @@ sources:
       - name: ufc_fighter_details
       - name: ufc_fighter_tott
       - name: fighter_identity
+      - name: fighter_name_conflict

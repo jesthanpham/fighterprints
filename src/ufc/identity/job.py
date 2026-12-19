@@ -7,7 +7,7 @@ from importlib.resources import files
 
 import psycopg
 
-from ufc.identity.resolve import Appearance, FighterRecord, resolve
+from ufc.identity.resolve import Appearance, DetailsRecord, FighterRecord, Resolution, names_agree, resolve
 
 MISSING = {"", "--", "---"}
 
@@ -36,6 +36,25 @@ def load_aliases() -> dict[str, str]:
     return {row["name_as_written"].strip(): row["fighter_id"].strip() for row in csv.DictReader(text.splitlines())}
 
 
+def name_conflicts(
+    results: list[Resolution], fighters: list[FighterRecord], details: list[DetailsRecord]
+) -> dict[str, str]:
+    """{fighter_id: details name} for ids the heights file names as someone else.
+
+    Only ids that appearances were resolved to by their details name are checked, and not when the fights
+    file already backs the heights file's name (an exact, alias, normalized or fuzzy match to that id):
+    then the heights row is the person the fights name, and nothing needs correcting.
+    """
+    by_details = {r.fighter_id for r in results if r.method == "details"}
+    confirmed = {r.fighter_id for r in results if r.method not in ("details", "unresolved")}
+    heights_name = {f.fighter_id: f.name for f in fighters}
+    return {
+        d.fighter_id: d.name
+        for d in details
+        if d.fighter_id in by_details - confirmed and not names_agree(heights_name[d.fighter_id], d.name)
+    }
+
+
 def build_identity(conn: psycopg.Connection) -> dict[str, int]:
     event_dates = {
         name.strip(): _date(when, "%B %d, %Y")
@@ -56,7 +75,12 @@ def build_identity(conn: psycopg.Connection) -> dict[str, int]:
         FighterRecord(_id_from_url(url), name.strip(), _lbs(weight), _date(dob, "%b %d, %Y"))
         for name, weight, dob, url in conn.execute("select fighter, weight, dob, url from src.ufc_fighter_tott").fetchall()
     ]
-    results = resolve(appearances, fighters, load_aliases())
+    details = [
+        DetailsRecord(_id_from_url(url), " ".join(f"{first or ''} {last or ''}".split()))
+        for first, last, url in conn.execute("select first, last, url from src.ufc_fighter_details").fetchall()
+    ]
+    results = resolve(appearances, fighters, load_aliases(), details)
+    conflicts = name_conflicts(results, fighters, details)
 
     try:
         conn.execute("delete from src.fighter_identity")
@@ -65,6 +89,10 @@ def build_identity(conn: psycopg.Connection) -> dict[str, int]:
         ) as copy:
             for r in {(r.fight_id, r.name_as_written): r for r in results}.values():
                 copy.write_row([r.fight_id, r.name_as_written, r.fighter_id, r.method])
+        conn.execute("delete from src.fighter_name_conflict")
+        with conn.cursor().copy("copy src.fighter_name_conflict (fighter_id, details_name) from stdin") as copy:
+            for row in sorted(conflicts.items()):
+                copy.write_row(row)
         conn.commit()
     except Exception:
         conn.rollback()

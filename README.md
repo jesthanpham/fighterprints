@@ -67,7 +67,7 @@ flowchart LR
 | **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. The heavily reused models are tables, not views, which cut a full dbt build on the real data from about 90 s to 8 s. | Messy text becomes typed, trustworthy columns. |
 | **dbt marts** | Career rates (per minute / per 15 min), accuracy and defense, finish rate, rule-based style archetypes, UFC-wide style percentiles, and the renderer contract. | One clean, tested data product for the app. |
 | **Fight order and rematches** | Fights on the same night follow their position on the upstream card. A bout fought twice on one card (Sakuraba vs Silveira, UFC Ultimate Japan) gets each fight's own stats. | Early tournaments had up to four fights a night, so order and pairing can't come from the date and names alone. |
-| **Checks** | 51 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, a loss on a one-night tournament card is that fighter's last fight of the night, unresolved-name rate, data freshness), 8 dbt unit tests on parsing, fight order, rematches and percentiles, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks. A failed check on an early layer stops the tables after it from being rebuilt; a check on a mart runs just after that mart was replaced. |
+| **Checks** | 51 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, a loss on a one-night tournament card is that fighter's last fight of the night, unresolved-name rate, data freshness), 9 dbt unit tests on parsing, fight order, rematches and percentiles, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks. A failed check on an early layer stops the tables after it from being rebuilt; a check on a mart runs just after that mart was replaced. |
 
 ### Identity resolution
 
@@ -77,17 +77,20 @@ The stats files name fighters but don't identify them, and names collide: there 
 2. **Manual aliases** for nicknames rules can't guess (`"Patricio Pitbull"` → Patricio Freire), in [`aliases.csv`](src/ufc/identity/aliases.csv).
 3. **Normalized name:** accents, hyphens and suffixes removed (`"Kai Kamaka III"` → `"kai kamaka"`).
 4. **Fuzzy match** (≥ 92 similarity) within the same weight class (`"Rafael Cerquiera"` → Rafael Cerqueira).
-5. Otherwise **unresolved**: recorded, warned about, and excluded from fingerprints.
+5. **Details-file name.** The fighter-details file lists first and last names with the same fighter IDs. If the written name equals exactly one fighter's name there, that fighter is the match (`"Tina Black"`). It never fires when the heights file already has several fighters of that name, and when several IDs share the name in the details file it only picks one if each ID's heights-file name agrees with its details name, using the tie-break from step 1. It runs last, so it can only add matches.
+6. Otherwise **unresolved**: recorded, warned about, and excluded from fingerprints.
+
+Five of the IDs this tier resolves appear in the heights file under a different person's name and attributes (the ID for `"Tyrell Fortune"` is listed there as Regina Malpica, 125 lb). For an ID that only the details tier matched, and whose two names do not agree, the fighter is shown under the details name and the heights-file weight, reach, stance, height and birth date are left empty, so the print uses its flagged defaults. Two names agree when they are the same letters in any order or spacing, share two name parts (a part may be the start of the other: `Ben`/`Benjamin`), or are spelled almost the same. Sharing only a given name does not count. An ID that the fights file already backs by an exact, alias, normalized or fuzzy match is never changed.
 
 Results on the real data (18,100 fighter appearances, as of the latest event in the data, 2026-12-12):
 
-| exact | exact + weight | exact + age | exact + nearest weight | alias | normalized | fuzzy | unresolved |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 17,984 | 51 | 1 | 1 | 23 | 26 | 4 | **10 (0.06%)** |
+| exact | exact + weight | exact + age | exact + nearest weight | alias | normalized | fuzzy | details | unresolved |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 17,984 | 51 | 1 | 1 | 23 | 26 | 4 | 9 | **1 (0.006%)** |
 
-- 99.4% (17,984 of 18,100) match on the plain name; 99.94% resolve overall.
-- 116 appearances needed more than a plain name match; the fallback tiers resolved 106 of them.
-- The 10 unresolved appearances belong to 7 fighters missing from the upstream file of heights, weights and birth dates, which the matching uses. Six of them are in a second upstream file that lists names only.
+- 99.4% (17,984 of 18,100) match on the plain name; 99.99% resolve overall.
+- 116 appearances needed more than a plain name match; the fallback tiers resolved 115 of them.
+- The 9 appearances the details tier resolved belong to 6 fighters. The upstream heights file lists five of them under another person's name. The one unresolved appearance, "Matthieu Letho-Duclos", is "Matthieu Duclos" in both upstream files.
 
 Reproduce these numbers against your local database with `uv run python -m ufc.cli report`.
 
