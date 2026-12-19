@@ -34,3 +34,10 @@ create table if not exists src.fighter_identity (
     method          text not null,
     primary key (fight_id, name_as_written)
 );
+
+-- Fighters resolved by their name in the fighter-details file whose heights-file name is a different person's:
+-- their heights-file attributes (weight, reach, stance, birth date) are not theirs, so dbt leaves them out.
+create table if not exists src.fighter_name_conflict (
+    fighter_id   text primary key,
+    details_name text not null
+);

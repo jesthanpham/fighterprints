@@ -14,5 +14,6 @@ def test_report_counts_methods_and_fallback(db):
     assert rep["appearances"] == 4
     assert rep["not_exact"] == 2
     assert rep["rescued_by_fallback"] == 1
+    assert rep["by_method"]["details"] == 0
     assert rep["as_of"] == date(2026, 12, 12)
     assert "fallback rescued 1 of 2" in format_report(rep)

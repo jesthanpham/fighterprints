@@ -20,6 +20,7 @@ from dagster import (
     ConfigurableResource,
     DefaultScheduleStatus,
     Definitions,
+    Failure,
     MaterializeResult,
     ScheduleDefinition,
     asset,
@@ -27,13 +28,14 @@ from dagster import (
     define_asset_job,
     multi_asset,
 )
-from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
 from ufc.config import FILES, database_url
 from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
-from ufc.ingest.load import load_latest
+from ufc.ingest.load import load_all
+from ufc.publish import LIVE, STAGING, build_lock, mart_names, publish_marts, reset_staging
 
 ROOT = Path(__file__).resolve().parents[3]
 FRESHNESS_LIMIT = timedelta(days=7)
@@ -78,7 +80,7 @@ SRC_KEYS = {name: AssetKey(["src", name]) for name in FILES}
 )
 def src_tables(context: AssetExecutionContext, db: PostgresResource):
     with db.connect() as conn:
-        results = [load_latest(conn, name) for name in FILES]  # raises (and fails the run) on drift or shrink
+        results = load_all(conn, FILES)  # all 6 or none; raises (and fails the run) on drift or shrink
     for r in results:
         context.log.info(f"{r.file_name}: {'unchanged' if r.skipped else f'{r.row_count} rows'}")
         yield MaterializeResult(asset_key=SRC_KEYS[r.file_name], metadata={
@@ -86,12 +88,20 @@ def src_tables(context: AssetExecutionContext, db: PostgresResource):
         })
 
 
-@asset(key=AssetKey(["src", "fighter_identity"]), deps=list(SRC_KEYS.values()), group_name="ingest",
-       description="Resolve every fighter name in every fight to a fighter_id, recording how each was matched.")
-def fighter_identity(db: PostgresResource) -> MaterializeResult:
+@multi_asset(
+    specs=[AssetSpec(AssetKey(["src", name]), deps=list(SRC_KEYS.values()), group_name="ingest",
+                     description=text)
+           for name, text in (
+               ("fighter_identity", "Resolve every fighter name in every fight to a fighter_id, recording how each was matched."),
+               ("fighter_name_conflict", "Fighter ids the heights file names as a different person than the details file does."),
+           )],
+)
+def fighter_identity(db: PostgresResource):
     with db.connect() as conn:
         counts = build_identity(conn)
-    return MaterializeResult(metadata={f"matched_{k}": v for k, v in sorted(counts.items())})
+    yield MaterializeResult(asset_key=AssetKey(["src", "fighter_identity"]),
+                            metadata={f"matched_{k}": v for k, v in sorted(counts.items())})
+    yield MaterializeResult(asset_key=AssetKey(["src", "fighter_name_conflict"]))
 
 
 def freshness_result(committed_at: datetime, now: datetime) -> AssetCheckResult:
@@ -124,9 +134,32 @@ if not dbt_project.manifest_path.exists():  # first run on a fresh checkout: par
                         "--profiles-dir", str(dbt_project.profiles_dir)])
 
 
-@dbt_assets(manifest=dbt_project.manifest_path)
-def ufc_dbt_models(context: AssetExecutionContext, dbt: DbtCliResource):
-    yield from dbt.cli(["build"], context=context).stream()
+class UfcTranslator(DagsterDbtTranslator):
+    """The marts are built in the staging schema but are the `marts/*` assets: that is where they end up."""
+
+    def get_asset_key(self, dbt_resource_props):
+        if dbt_resource_props["resource_type"] == "model" and dbt_resource_props["schema"] == STAGING:
+            return AssetKey([LIVE, dbt_resource_props["name"]])
+        return super().get_asset_key(dbt_resource_props)
+
+
+@dbt_assets(manifest=dbt_project.manifest_path, dagster_dbt_translator=UfcTranslator())
+def ufc_dbt_models(context: AssetExecutionContext, dbt: DbtCliResource, db: PostgresResource):
+    """Build and test every model. The marts go live only if all of it passed (write-audit-publish)."""
+    marts = mart_names(dbt_project.manifest_path)
+    chosen = {AssetKey([LIVE, n]) for n in marts} & set(context.selected_asset_keys)
+    if chosen and len(chosen) < len(marts):  # they are built in staging and published together
+        raise Failure("Select all the marts or none of them: the marts go live together, and each is built from the others.")
+    if not chosen:
+        yield from dbt.cli(["build"], context=context).stream()
+        return
+    with db.connect() as lock_conn, build_lock(lock_conn):  # one build at a time
+        with db.connect() as conn:
+            reset_staging(conn)
+        yield from dbt.cli(["build"], context=context).stream()  # raises if a model or an error-severity test failed
+        with db.connect() as conn:
+            publish_marts(conn, marts)
+        context.log.info(f"Published {len(marts)} marts.")
 
 
 refresh_everything = define_asset_job("refresh_everything", selection=AssetSelection.all())

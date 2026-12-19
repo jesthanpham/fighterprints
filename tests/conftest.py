@@ -5,7 +5,7 @@ import pytest
 TEST_DATABASE_URL = os.environ.get(
     "UFC_TEST_DATABASE_URL", "postgresql://ufc:ufc@localhost:5433/ufc_test"
 )
-SCHEMAS = ("raw", "src", "staging", "intermediate", "marts")
+SCHEMAS = ("raw", "src", "staging", "intermediate", "marts", "marts_staging", "marts_old")
 
 
 @pytest.fixture(scope="session")
@@ -38,12 +38,11 @@ def db(_conn):
 @pytest.fixture(scope="module")
 def built_marts(_conn):
     """Fixture CSVs loaded, identities resolved and the whole dbt project built. Shared within a test module."""
-    from tests.helpers import dbt, load_fixture_csvs
+    from tests.helpers import build_marts, load_fixture_csvs
     from ufc.identity.job import build_identity
 
     reset(_conn)
     load_fixture_csvs(_conn)
     build_identity(_conn)
-    assert dbt("build"), "dbt build failed on the fixture data"
-    _conn.rollback()
+    build_marts(_conn)
     return _conn
