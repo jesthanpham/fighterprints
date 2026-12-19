@@ -48,6 +48,9 @@ def test_dbt_sources_hang_off_the_python_assets():
     graph = defs.resolve_asset_graph()
     parents = {k.to_user_string() for k in graph.get(AssetKey(["staging", "stg_fights"])).parent_keys}
     assert parents == {"src/ufc_fight_results", "src/ufc_fight_details", "staging/stg_events"}
+    # stg_fighters also reads src.fighter_name_conflict, which the identity step writes
+    fighter_parents = {k.to_user_string() for k in graph.get(AssetKey(["staging", "stg_fighters"])).parent_keys}
+    assert fighter_parents == {"src/ufc_fighter_tott", "src/ufc_fighter_details", "src/fighter_name_conflict"}
     identity_parents = {k.to_user_string() for k in graph.get(AssetKey(["src", "fighter_identity"])).parent_keys}
     assert identity_parents == {f"src/{name}" for name in FILES}
 

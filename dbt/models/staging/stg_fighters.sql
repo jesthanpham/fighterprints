@@ -17,23 +17,35 @@ details as (
         {{ clean('nickname') }}  as nickname
     from {{ source('src', 'ufc_fighter_details') }}
     order by {{ id_from_url('url') }}
+),
+
+-- ids whose heights-file name is a different person's (see identity/job.py): their details-file name
+-- is the right one, and the heights-file attributes below are someone else's
+conflict as (
+    select fighter_id, details_name from {{ source('src', 'fighter_name_conflict') }}
 )
 
 select
     t.fighter_id,
-    t.fighter_name,
+    coalesce(c.details_name, t.fighter_name)                         as fighter_name,
     d.nickname,
-    case when t.height ~ '^\d+'' \d+"$'
+    case when c.fighter_id is null and t.height ~ '^\d+'' \d+"$'
          then split_part(t.height, '''', 1)::int * 12 + regexp_replace(split_part(t.height, '''', 2), '\D', '', 'g')::int
     end                                                              as height_in,
-    nullif(regexp_replace(coalesce(t.weight, ''), '\D', '', 'g'), '')::int as weight_lbs,
-    nullif(regexp_replace(coalesce(t.reach, ''), '[^0-9.]', '', 'g'), '')::numeric::int as reach_in,
+    case when c.fighter_id is null
+         then nullif(regexp_replace(coalesce(t.weight, ''), '\D', '', 'g'), '')::int
+    end                                                              as weight_lbs,
+    case when c.fighter_id is null
+         then nullif(regexp_replace(coalesce(t.reach, ''), '[^0-9.]', '', 'g'), '')::numeric::int
+    end                                                              as reach_in,
     case
+        when c.fighter_id is not null then null
         when t.stance in ('Orthodox', 'Southpaw', 'Switch') then t.stance
         when t.stance is null then null
         else 'Other'
     end                                                              as stance,
-    to_date(t.dob, 'Mon DD, YYYY')                                   as dob
+    case when c.fighter_id is null then to_date(t.dob, 'Mon DD, YYYY') end as dob
 from tott t
 left join details d on d.fighter_id = t.fighter_id
+left join conflict c on c.fighter_id = t.fighter_id
 where t.dup_rank = 1

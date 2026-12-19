@@ -17,5 +17,6 @@ models:
       +materialized: view
       +schema: intermediate
     marts:
+      # Built here, tested here, and moved to the live `marts` schema by ufc.publish only if every test passed.
       +materialized: table
-      +schema: marts
+      +schema: marts_staging
