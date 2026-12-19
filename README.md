@@ -53,8 +53,9 @@ flowchart LR
     SRC --> STG
     ID --> STG["dbt staging<br/>typed, deduped, parsed"]
     STG --> INT["dbt intermediate<br/>one row per fighter per fight"]
-    INT --> MARTS["dbt marts<br/>career stats, archetypes,<br/>print contract"]
-    MARTS --> APP["Streamlit page<br/>two prints + similarity %"]
+    INT --> MARTS["marts_staging<br/>career stats, archetypes,<br/>print contract, all tested"]
+    MARTS -->|publish only if every<br/>error test passed| LIVE["marts (live)"]
+    LIVE --> APP["Streamlit page<br/>two prints + similarity %"]
 ```
 
 | Stage | What it does | Why it matters |
@@ -66,8 +67,22 @@ flowchart LR
 | **Identity resolution** | Matches every "name in a fight" to a fighter ID (details below). | The stats files have **no fighter IDs**, and some names are shared. |
 | **dbt staging** | Trims text, turns `--`/`---`/empty into NULL, splits `"11 of 25"`, converts `"3:45"` to seconds, dedupes fights listed under two event names, computes elapsed fight time from formats like `5 Rnd (5-5-5-5-5)`. The heavily reused models are tables, not views, which cut a full dbt build on the real data from about 90 s to 8 s. | Messy text becomes typed, trustworthy columns. |
 | **dbt marts** | Career rates (per minute / per 15 min), accuracy and defense, finish rate, rule-based style archetypes, UFC-wide style percentiles, and the renderer contract. | One clean, tested data product for the app. |
+| **Publish** | Moves the freshly built and tested marts from `marts_staging` into the live `marts` schema in one transaction. | A failing check can't put bad data in front of the app, and the app never sees a half-updated set. |
 | **Fight order and rematches** | Fights on the same night follow their position on the upstream card. A bout fought twice on one card (Sakuraba vs Silveira, UFC Ultimate Japan) gets each fight's own stats. | Early tournaments had up to four fights a night, so order and pairing can't come from the date and names alone. |
-| **Checks** | 51 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, a loss on a one-night tournament card is that fighter's last fight of the night, unresolved-name rate, data freshness), 9 dbt unit tests on parsing, fight order, rematches and percentiles, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks. A failed check on an early layer stops the tables after it from being rebuilt; a check on a mart runs just after that mart was replaced. |
+| **Checks** | 51 dbt data tests (keys and model grains, foreign keys, fights with no matching event, landed ≤ attempted, 2 fighters per fight, strike splits add up, a loss on a one-night tournament card is that fighter's last fight of the night, unresolved-name rate, data freshness), 9 dbt unit tests on parsing, fight order, rematches and percentiles, and a Dagster freshness check on the upstream repo. | Problems show up as failed or warning checks. A failed check on an early layer stops the tables after it from being rebuilt. The marts are built and checked in a staging schema and only published if every error-severity check passed (below); a check that only warns does not block publishing. |
+
+### Publishing the marts
+
+dbt builds and tests the marts in `marts_staging`, not in `marts`. If any error-severity test fails (or any model fails to build), the run fails and the live `marts` stay exactly as they were. If everything passes, one transaction moves the five staged tables into `marts` and moves the old ones out, and they are dropped afterwards. A query on the live marts sees the old set or the new set. Two queries in a row can straddle a publish, so a page that reads several marts in separate queries can see one old and one new for a moment.
+
+- The dbt layers before the marts (`staging`, `intermediate`) are still rebuilt in place. They are not what the app reads.
+- Three things publish: the Dagster `dbt_assets` step (so the Docker `pipeline` role and the weekly schedule), `python -m ufc.cli all`, and `python -m ufc.cli build` (dbt and publish only). Selecting some marts but not all in Dagster is refused, because they are published together.
+- A `dbt build` run by hand writes `marts_staging` and never touches `marts`. Nothing is published until one of the commands above runs.
+- A run starts by dropping `marts_staging` and `marts_old`, so what a crashed run left behind is cleaned up. A crash during the move rolls it back. A crash after it leaves only `marts_old`, which the next run removes.
+- The move needs every live mart to itself for a few milliseconds. If a reader's query holds one, the attempt rolls back and is retried; after 10 tries, 5 more tries queue for the locks (up to 3 s each) and then it fails without changing anything.
+- Grants: each new table gets the privileges of the table it replaces, or, for a mart that did not exist, the schema's default privileges. For a read-only role for the app, grant `usage` on `marts` and `select` on its tables once, and add `alter default privileges for role ufc in schema marts grant select on tables to <role>` for marts added later. The role needs no access to `marts_staging`. The compose file and `postgres-init.sql` create no such role: the app connects with the same user as the pipeline.
+- Views or other objects outside `marts` that read a live mart would keep reading the old table, so the publish refuses to run while there are any. There are none today.
+- Upgrading needs nothing: on the first run the existing `marts` tables are replaced by the staged ones.
 
 ### Identity resolution
 
@@ -140,6 +155,7 @@ Both tables come from the same code that draws the prints and computes the score
 src/ufc/ingest/         download, snapshots, header contract, shrink guard, load
 src/ufc/identity/       fighter identity resolution + aliases
 src/ufc/orchestration/  Dagster assets, freshness check, weekly schedule
+src/ufc/publish.py      write-audit-publish: staging schema, atomic publish of the marts
 src/ufc/cli.py          run without Dagster: python -m ufc.cli all
 dbt/                    staging → intermediate → marts, unit tests and data tests
 app/                    Streamlit page + the fingerprint renderer (JavaScript)
@@ -156,7 +172,7 @@ node --test 'app/components/fingerprint/*.test.mjs'
 
 The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume; on an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
-The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
+The suite has 132 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
 ## Data and credits
 
