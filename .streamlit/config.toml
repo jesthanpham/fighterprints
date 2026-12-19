@@ -1,9 +1,20 @@
 [theme]
 base = "light"
-backgroundColor = "#F7F4EE"           # off-white page
-secondaryBackgroundColor = "#EDE8DF"  # pickers and inputs
-textColor = "#1C1B19"
-primaryColor = "#1C1B19"
+backgroundColor = "#eceef1"           # cool paper-grey ground the prints sit on
+secondaryBackgroundColor = "#ffffff"
+textColor = "#111418"
+primaryColor = "#111418"
+font = "Familjen Grotesk"             # self-hosted below; licence in app/static/fonts/OFL.txt
+baseRadius = "none"
+
+[[theme.fontFaces]]
+family = "Familjen Grotesk"
+url = "app/static/fonts/familjen-grotesk.woff2"
+weight = "400 700"
+style = "normal"
+
+[server]
+enableStaticServing = true
 
 [client]
 toolbarMode = "minimal"

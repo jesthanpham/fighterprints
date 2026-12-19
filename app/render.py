@@ -7,6 +7,7 @@ finished print straight away.
 """
 
 import re
+import shutil
 import tempfile
 from functools import cache
 from pathlib import Path
@@ -21,7 +22,8 @@ DRAW_PARAMS = [
     "head_pct", "reach_in", "stance", "finish_rate", "ko_losses",
 ]
 DRAW_FIGHT_FIELDS = ["result", "method_group", "opponent_name", "event_name", "event_date", "end_round", "end_time_s"]
-FRAME_HEIGHT = 700
+FONT_DIR = Path(__file__).parent / "static" / "fonts"
+FRAME_HEIGHT = 760  # first paint only; the frame then reports its real height
 
 
 def _for_drawing(payload: dict) -> dict:
@@ -51,65 +53,101 @@ def component_args(a: dict, b: dict, match: dict | None) -> dict:
 INDEX_HTML = """<!doctype html>
 <html><head><meta charset="utf-8">
 <style>
-  body { margin: 0; background: transparent; color: #1c1b19;
-         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .row { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 4vw, 56px); padding: 8px 0; }
-  figure { margin: 0; width: min(460px, calc((100vw - 200px) / 2)); text-align: center; }
-  .print { position: relative; width: 100%; aspect-ratio: 300 / 375; }
+  @font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; font-style: normal; font-display: swap;
+               src: url("./familjen-grotesk.woff2") format("woff2"); }
+  :root { --ink: #111418; --soft: #3b424c; --rule: #c5cad1; --gap: 32px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: transparent; color: var(--ink);
+         font: 16px/1.4 "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sheet { display: grid; grid-template-columns: 5fr 2fr 5fr; column-gap: var(--gap); align-items: start; }
+  .sheet > section { display: contents; }
+  .name { grid-row: 1; align-self: end; margin: 0; padding: 20px 0 14px; font-size: clamp(30px, 4vw, 52px); font-weight: 600;
+          line-height: 1.02; letter-spacing: -0.022em; overflow-wrap: anywhere; }
+  #a .name, #a .print { grid-column: 1; }
+  #b .name, #b .print { grid-column: 3; }
+  .print { grid-row: 2; position: relative; width: 100%; aspect-ratio: 300 / 375; background: #fff; }
   .print canvas, .print svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .print svg { display: none; }
   body.forensic .print svg { display: block; }
-  .tools { text-align: center; padding: 4px 0 2px; }
-  #forensic { font: inherit; font-size: 13px; color: #6b675f; background: none; cursor: pointer;
-              border: 1px solid #d6d2c8; border-radius: 999px; padding: 4px 14px; }
-  #forensic:hover { color: #1c1b19; border-color: #b9b4a8; }
-  #forensic[aria-pressed="true"] { color: #f6f4ef; background: #1c1b19; border-color: #1c1b19; }
+  .score { grid-column: 2; grid-row: 2; align-self: center; text-align: left; }
+  .score .pct { font-size: clamp(48px, 7.4vw, 108px); font-weight: 600; line-height: 1; letter-spacing: -0.035em;
+                font-variant-numeric: tabular-nums; margin-left: -0.04em; }
+  .score .label { margin-top: 6px; font-size: 17px; color: var(--soft); }
+  #forensic { display: inline-flex; align-items: center; gap: 9px; margin-top: 28px; padding: 6px 0; border: 0;
+              background: none; cursor: pointer; font-size: 16px; text-align: left; }
+  #forensic .box { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--ink); background: #fff; position: relative; }
+  #forensic[aria-pressed="true"] .box { background: var(--ink); }
+  #forensic[aria-pressed="true"] .box::after { content: ""; position: absolute; left: 4px; top: 0; width: 5px; height: 10px;
+      border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .legend { display: none; grid-column: 1 / -1; margin: 16px 0 0; font-size: 14px; color: var(--soft); }
+  body.forensic .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend svg { width: 14px; height: 14px; flex: none; }
   .m { cursor: zoom-in; }
   .m * { pointer-events: all; }
   .m:hover * { stroke-width: 3; }
-  #tip { position: absolute; display: none; z-index: 5; max-width: 240px; pointer-events: none;
-         background: #fffdf8; border: 1px solid #d6d2c8; border-radius: 8px; padding: 8px 10px;
-         box-shadow: 0 4px 14px rgba(28, 27, 25, 0.12); font-size: 13px; line-height: 1.35; }
+  #tip { position: absolute; display: none; z-index: 5; max-width: 260px; pointer-events: none; background: #fff;
+         border: 1px solid var(--ink); padding: 8px 10px; font-size: 14px; line-height: 1.35; }
   #tip strong { display: block; margin-bottom: 2px; }
-  #tip .fine { color: #6b675f; font-size: 12px; margin-top: 4px; }
-  #explain { display: none; }
-  body.forensic #explain { display: block; }
-  #match { display: none; }
-  body.forensic #match { display: block; }
-  .panel { margin: 26px auto 4px; max-width: 900px; overflow-x: auto; }
-  .panel h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-  .panel table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .panel th, .panel td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e4e0d6; vertical-align: top; }
-  .panel thead th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b675f; font-weight: 600; }
+  #tip .fine { color: var(--soft); font-size: 13px; margin-top: 4px; }
+  #explain, #match { display: none; }
+  body.forensic #explain, body.forensic #match { display: block; }
+  .panel { margin: 56px 0 0; overflow-x: auto; }
+  .panel + .panel { margin-top: 48px; }
+  .panel h3 { margin: 0 0 10px; font-size: 24px; font-weight: 600; letter-spacing: -0.012em; }
+  .panel table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .panel th, .panel td { text-align: left; padding: 10px 0 10px 16px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .panel th:first-child, .panel td:first-child { padding-left: 0; }
+  .panel thead th { font-weight: 600; border-bottom: 1.5px solid var(--ink); vertical-align: bottom; }
   .panel td.val, .panel th.val { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .panel .fine { display: block; color: #8a857b; font-size: 12px; }
-  .panel .src { display: none; color: #6b675f; font-size: 12px; }
-  .panel tfoot td { border-bottom: none; padding-top: 6px; padding-bottom: 6px; color: #4a4740; }
-  .panel tfoot tr:first-child td { border-top: 2px solid #d6d2c8; padding-top: 10px; }
-  .panel tfoot tr.total td { font-weight: 700; font-size: 16px; color: #1c1b19; border-top: 1px solid #d6d2c8; }
   .panel .num { text-align: right; }
-  figcaption { margin-top: 10px; font-weight: 600; font-size: 17px; min-height: 1.4em; }
-  .score { flex: 0 0 auto; min-width: 104px; text-align: center; }
-  .score .pct { font-size: clamp(34px, 7vw, 56px); font-weight: 700; letter-spacing: -0.02em;
-                font-variant-numeric: tabular-nums; }
-  .score .label { color: #6b675f; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; }
-  @media (max-width: 560px) {
-    .row { flex-direction: column; gap: 8px; }
-    figure { width: min(460px, 92vw); }
-    .panel table { font-size: 13px; }
-    .panel th, .panel td { padding: 7px 6px; }
+  .panel .fine { display: block; color: var(--soft); font-size: 14px; }
+  .panel p.fine { margin: 12px 0 0; }
+  .panel .src { display: none; color: var(--soft); font-size: 14px; }
+  .panel tfoot td { border-bottom: none; padding-top: 6px; padding-bottom: 6px; color: var(--soft); }
+  .panel tfoot tr:first-child td { border-top: 1.5px solid var(--ink); padding-top: 12px; }
+  .panel tfoot tr.total td { font-weight: 600; font-size: 28px; line-height: 1.1; color: var(--ink);
+                             border-top: 1px solid var(--rule); padding-top: 12px; }
+  @media (max-width: 640px) {
+    :root { --gap: 12px; }
+    .sheet { grid-template-columns: 1fr 1fr; }
+    #a .name, #a .print { grid-column: 1; }
+    #b .name, #b .print { grid-column: 2; }
+    .name { font-size: clamp(22px, 7vw, 30px); padding: 14px 0 10px; }
+    .score { grid-column: 1 / -1; grid-row: 3; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--rule);
+             display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 14px; }
+    .score .pct { font-size: 56px; }
+    .score .label { margin: 0; }
+    #forensic { grid-column: 1 / -1; margin-top: 10px; }
+    .legend { grid-row: 4; }
+    .panel { margin-top: 40px; }
+    .panel h3 { font-size: 21px; }
+    .panel table { font-size: 15px; }
+    .panel th, .panel td { padding: 9px 0 9px 10px; }
     #explain th:nth-child(2), #explain td:nth-child(2) { display: none; }
     #explain .src { display: block; }
     #explain td.val { white-space: normal; }
+    .panel tfoot tr.total td { font-size: 24px; }
   }
 </style></head>
 <body class="forensic">
-<div class="row">
-  <figure id="a"><div class="print"><canvas class="ink"></canvas><canvas class="strokes"></canvas><svg></svg></div><figcaption></figcaption></figure>
-  <div class="score"><div class="pct" id="score"></div><div class="label">style match</div></div>
-  <figure id="b"><div class="print"><canvas class="ink"></canvas><canvas class="strokes"></canvas><svg></svg></div><figcaption></figcaption></figure>
-</div>
-<div class="tools"><button id="forensic" type="button" aria-pressed="true">Forensic view</button></div>
+<main class="sheet">
+  <section id="a" aria-label="First fighter"><h2 class="name"></h2><div class="print"><canvas class="ink"></canvas><canvas class="strokes"></canvas><svg></svg></div></section>
+  <div class="score"><div class="pct" id="score"></div><div class="label">style match</div>
+    <button id="forensic" type="button" aria-pressed="true"><span class="box" aria-hidden="true"></span>Forensic view</button></div>
+  <section id="b" aria-label="Second fighter"><h2 class="name"></h2><div class="print"><canvas class="ink"></canvas><canvas class="strokes"></canvas><svg></svg></div></section>
+  <div class="legend" aria-label="Key to the marks">
+    <span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#111418" stroke-width="2"/></svg>win</span>
+    <span><svg viewBox="0 0 14 14"><rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke="#111418" stroke-width="2"/></svg>loss</span>
+    <span><svg viewBox="0 0 14 14"><path d="M7 .5L13.5 7L7 13.5L.5 7Z" fill="none" stroke="#111418" stroke-width="2"/></svg>draw or other</span>
+    <span><svg viewBox="0 0 14 14"><rect width="14" height="14" fill="#d62828"/></svg>KO/TKO</span>
+    <span><svg viewBox="0 0 14 14"><rect width="14" height="14" fill="#2563eb"/></svg>submission</span>
+    <span><svg viewBox="0 0 14 14"><rect width="14" height="14" fill="#6b7280"/></svg>decision</span>
+    <span>One mark per fight, oldest nearest the core. Hover or tap a mark for the fight.</span>
+  </div>
+</main>
 <div id="explain" class="panel"></div>
 <div id="match" class="panel"></div>
 <div id="tip" role="tooltip"></div>
@@ -120,7 +158,8 @@ const send = (type, data = {}) => window.parent.postMessage({ isStreamlitMessage
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shown = { a: null, b: null };
 const current = { a: null, b: null };
-const resize = () => send("streamlit:setFrameHeight", { height: document.body.scrollHeight });
+const resize = () => send("streamlit:setFrameHeight", { height: Math.ceil(document.body.getBoundingClientRect().height) });
+new ResizeObserver(resize).observe(document.body);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 function buildExplainer() {
@@ -128,13 +167,13 @@ function buildExplainer() {
   if (!current.a || !current.b) return;
   const rowsA = explainRows(current.a.params, current.a.fights), rowsB = explainRows(current.b.params, current.b.fights);
   const table = el("table"), head = el("tr");
-  for (const h of ["Print feature", "Comes from", current.a.params.fighter_name, current.b.params.fighter_name]) head.append(el("th", h));
+  for (const [h, cls] of [["Print feature"], ["Comes from"], [current.a.params.fighter_name, "num"], [current.b.params.fighter_name, "num"]]) head.append(el("th", h, cls));
   table.append(el("thead")); table.tHead.append(head);
   const body = el("tbody");
   rowsA.forEach((r, k) => {
     const tr = el("tr"), feat = el("td");
     feat.append(el("strong", r.feature), el("span", r.source, "src"), el("span", r.effect, "fine"));
-    tr.append(feat, el("td", r.source), el("td", r.value, "val"), el("td", rowsB[k].value, "val"));
+    tr.append(feat, el("td", r.source), el("td", r.value, "val num"), el("td", rowsB[k].value, "val num"));
     body.append(tr);
   });
   table.append(body);
@@ -227,7 +266,8 @@ window.addEventListener("message", event => {
     if (shown[slot] === params.fighter_id) continue;
     shown[slot] = params.fighter_id;
     const fig = document.getElementById(slot);
-    fig.querySelector("figcaption").textContent = params.fighter_name;
+    fig.querySelector(".name").textContent = params.fighter_name;
+    fig.setAttribute("aria-label", params.fighter_name);
     drawPrint(fig.querySelector("canvas.ink"), fig.querySelector("svg"), params, fights,
               { strokes: fig.querySelector("canvas.strokes"), animate: !calm });
   }
@@ -253,6 +293,7 @@ def build_component_dir() -> Path:
     folder = Path(tempfile.mkdtemp(prefix="fighterprints-component-"))
     (folder / "index.html").write_text(INDEX_HTML)
     (folder / "fingerprint.js").write_text(_without_comments(RENDERER.read_text()))
+    shutil.copy(FONT_DIR / "familjen-grotesk.woff2", folder / "familjen-grotesk.woff2")  # the frame has its own origin path
     return folder
 
 
