@@ -35,7 +35,7 @@ from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
 from ufc.ingest.load import load_all
-from ufc.publish import LIVE, STAGING, mart_names, publish_marts, reset_staging
+from ufc.publish import LIVE, STAGING, build_lock, mart_names, publish_marts, reset_staging
 
 ROOT = Path(__file__).resolve().parents[3]
 FRESHNESS_LIMIT = timedelta(days=7)
@@ -150,11 +150,13 @@ def ufc_dbt_models(context: AssetExecutionContext, dbt: DbtCliResource, db: Post
     chosen = {AssetKey([LIVE, n]) for n in marts} & set(context.selected_asset_keys)
     if chosen and len(chosen) < len(marts):  # they are built in staging and published together
         raise Failure("Select all the marts or none of them: the marts go live together, and each is built from the others.")
-    if chosen:
+    if not chosen:
+        yield from dbt.cli(["build"], context=context).stream()
+        return
+    with db.connect() as lock_conn, build_lock(lock_conn):  # one build at a time
         with db.connect() as conn:
             reset_staging(conn)
-    yield from dbt.cli(["build"], context=context).stream()  # raises if a model or an error-severity test failed
-    if chosen:
+        yield from dbt.cli(["build"], context=context).stream()  # raises if a model or an error-severity test failed
         with db.connect() as conn:
             publish_marts(conn, marts)
         context.log.info(f"Published {len(marts)} marts.")

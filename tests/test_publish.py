@@ -340,3 +340,43 @@ def test_a_dagster_run_that_selects_only_some_marts_is_refused_and_changes_nothi
     assert not one.success
     db.rollback()
     assert contents(db) == before
+
+
+def hold_build_lock():
+    """Another run in progress: a second session holding the build lock."""
+    other = psycopg.connect(TEST_DATABASE_URL, autocommit=True)
+    assert other.execute("select pg_try_advisory_lock(hashtext('ufc.publish'))").fetchone()[0]
+    return other
+
+
+def test_a_second_run_does_not_touch_staging_while_another_run_is_building(built_marts):
+    built_marts.execute("create schema if not exists marts_staging")
+    built_marts.execute("create table marts_staging.sentinel as select 1 as x")
+    built_marts.commit()
+    before = contents(built_marts)
+    other = hold_build_lock()
+    try:
+        with pytest.raises(PublishError, match="another"):
+            build_and_publish(built_marts, DBT_DIR, ["--target", "test"])
+        built_marts.rollback()
+        assert tables(built_marts, STAGING) == ["sentinel"]
+        assert contents(built_marts) == before
+    finally:
+        other.close()
+        built_marts.execute("drop schema if exists marts_staging cascade")
+        built_marts.commit()
+
+
+def test_a_dagster_run_does_not_touch_staging_while_another_run_is_building(db):
+    assert materialize(ALL, resources=dagster_resources()).success
+    db.execute("create schema if not exists marts_staging")
+    db.execute("create table marts_staging.sentinel as select 1 as x")
+    db.commit()
+    other = hold_build_lock()
+    try:
+        result = materialize([ufc_dbt_models], resources=dagster_resources(), raise_on_error=False)
+        assert not result.success
+        db.rollback()
+        assert tables(db, STAGING) == ["sentinel"]
+    finally:
+        other.close()

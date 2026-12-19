@@ -78,6 +78,7 @@ dbt builds and tests the marts in `marts_staging`, not in `marts`. If any error-
 - The dbt layers before the marts (`staging`, `intermediate`) are still rebuilt in place. They are not what the app reads.
 - Three things publish: the Dagster `dbt_assets` step (so the Docker `pipeline` role and the weekly schedule), `python -m ufc.cli all`, and `python -m ufc.cli build` (dbt and publish only). Selecting some marts but not all in Dagster is refused, because they are published together.
 - A `dbt build` run by hand writes `marts_staging` and never touches `marts`. Nothing is published until one of the commands above runs.
+- Only one build runs at a time (a Postgres advisory lock); a second one stops at once without touching anything, so it can't drop or publish the first one's staging tables.
 - A run starts by dropping `marts_staging` and `marts_old`, so what a crashed run left behind is cleaned up. A crash during the move rolls it back. A crash after it leaves only `marts_old`, which the next run removes.
 - The move needs every live mart to itself for a few milliseconds. If a reader's query holds one, the attempt rolls back and is retried; after 10 tries, 5 more tries queue for the locks (up to 3 s each) and then it fails without changing anything.
 - Grants: each new table gets the privileges of the table it replaces, or, for a mart that did not exist, the schema's default privileges. For a read-only role for the app, grant `usage` on `marts` and `select` on its tables once, and add `alter default privileges for role ufc in schema marts grant select on tables to <role>` for marts added later. The role needs no access to `marts_staging`. The compose file and `postgres-init.sql` create no such role: the app connects with the same user as the pipeline.
@@ -172,7 +173,7 @@ node --test 'app/components/fingerprint/*.test.mjs'
 
 The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume; on an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
-The suite has 132 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
+The suite has 134 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
 ## Data and credits
 

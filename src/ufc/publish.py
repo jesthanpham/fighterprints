@@ -10,6 +10,7 @@ import logging
 import random
 import time
 from collections.abc import Iterable
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
@@ -29,6 +30,24 @@ class PublishError(RuntimeError):
 
 class BuildFailed(RuntimeError):
     pass
+
+
+@contextmanager
+def build_lock(conn: psycopg.Connection):
+    """One build at a time. A second run would drop the staging tables the first is building, or publish them
+    before their tests ran. The lock belongs to the session, so it outlives the commits inside and is released
+    if the process dies."""
+    conn.rollback()
+    if not conn.execute("select pg_try_advisory_lock(hashtext('ufc.publish'))").fetchone()[0]:
+        conn.rollback()
+        raise PublishError("another build is running; this one did not touch anything")
+    conn.commit()
+    try:
+        yield
+    finally:
+        conn.rollback()
+        conn.execute("select pg_advisory_unlock(hashtext('ufc.publish'))")
+        conn.commit()
 
 
 def mart_names(manifest_path: Path) -> list[str]:
@@ -162,6 +181,11 @@ def build_and_publish(conn: psycopg.Connection, project_dir: Path, dbt_args: Ite
     A failed build (any error-severity test, or a model that did not build) raises BuildFailed and leaves the live
     marts as they were. Warn-severity test failures do not fail the build.
     """
+    with build_lock(conn):
+        _build_and_publish(conn, project_dir, dbt_args)
+
+
+def _build_and_publish(conn: psycopg.Connection, project_dir: Path, dbt_args: Iterable[str]) -> None:
     from dbt.cli.main import dbtRunner
 
     reset_staging(conn)
