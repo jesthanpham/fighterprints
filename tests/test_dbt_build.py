@@ -52,7 +52,7 @@ def test_grain_test_catches_a_duplicated_fight(db):
     build_identity(db)
     assert dbt("build", "--select", "+fighter_fight_timeline", "--indirect-selection", "cautious")
     db.rollback()
-    db.execute("insert into marts.fighter_fight_timeline select * from marts.fighter_fight_timeline limit 1")
+    db.execute("insert into marts_staging.fighter_fight_timeline select * from marts_staging.fighter_fight_timeline limit 1")
     db.commit()
     assert not dbt("test", "--select", "fighter_fight_timeline,test_name:unique_combination")
 

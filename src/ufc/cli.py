@@ -1,4 +1,4 @@
-"""Run the pipeline without Dagster: python -m ufc.cli {fetch,load,identity,report,all}."""
+"""Run the pipeline without Dagster: python -m ufc.cli {fetch,load,identity,build,report,all}."""
 
 import argparse
 import sys
@@ -12,6 +12,7 @@ from ufc.identity.job import build_identity
 from ufc.identity.report import format_report, identity_report
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
 from ufc.ingest.load import load_all
+from ufc.publish import BuildFailed, PublishError, build_and_publish
 
 DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
 
@@ -37,14 +38,20 @@ def identity(conn) -> None:
 
 
 def dbt_build() -> bool:
-    from dbt.cli.main import dbtRunner
-
-    return dbtRunner().invoke(["build", "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)]).success
+    """Build and test everything with dbt; publish the marts only if every test passed."""
+    with connect() as conn:
+        try:
+            build_and_publish(conn, DBT_DIR)
+        except (BuildFailed, PublishError) as e:
+            print(e)
+            return False
+    print("marts published")
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ufc", description=__doc__)
-    parser.add_argument("step", choices=["fetch", "load", "identity", "report", "all"])
+    parser.add_argument("step", choices=["fetch", "load", "identity", "build", "report", "all"])
     step = parser.parse_args(argv).step
     with connect() as conn:
         if step == "report":
@@ -57,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             load(conn)
         if step in ("identity", "all"):
             identity(conn)
-    if step == "all" and not dbt_build():
+    if step in ("build", "all") and not dbt_build():
         return 1
     return 0
 

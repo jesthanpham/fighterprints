@@ -20,6 +20,7 @@ from dagster import (
     ConfigurableResource,
     DefaultScheduleStatus,
     Definitions,
+    Failure,
     MaterializeResult,
     ScheduleDefinition,
     asset,
@@ -27,13 +28,14 @@ from dagster import (
     define_asset_job,
     multi_asset,
 )
-from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
 from ufc.config import FILES, database_url
 from ufc.db import connect, ensure_schemas
 from ufc.identity.job import build_identity
 from ufc.ingest.fetch import fetch_file, latest_commit, save_snapshot
 from ufc.ingest.load import load_all
+from ufc.publish import LIVE, STAGING, mart_names, publish_marts, reset_staging
 
 ROOT = Path(__file__).resolve().parents[3]
 FRESHNESS_LIMIT = timedelta(days=7)
@@ -132,9 +134,30 @@ if not dbt_project.manifest_path.exists():  # first run on a fresh checkout: par
                         "--profiles-dir", str(dbt_project.profiles_dir)])
 
 
-@dbt_assets(manifest=dbt_project.manifest_path)
-def ufc_dbt_models(context: AssetExecutionContext, dbt: DbtCliResource):
-    yield from dbt.cli(["build"], context=context).stream()
+class UfcTranslator(DagsterDbtTranslator):
+    """The marts are built in the staging schema but are the `marts/*` assets: that is where they end up."""
+
+    def get_asset_key(self, dbt_resource_props):
+        if dbt_resource_props["resource_type"] == "model" and dbt_resource_props["schema"] == STAGING:
+            return AssetKey([LIVE, dbt_resource_props["name"]])
+        return super().get_asset_key(dbt_resource_props)
+
+
+@dbt_assets(manifest=dbt_project.manifest_path, dagster_dbt_translator=UfcTranslator())
+def ufc_dbt_models(context: AssetExecutionContext, dbt: DbtCliResource, db: PostgresResource):
+    """Build and test every model. The marts go live only if all of it passed (write-audit-publish)."""
+    marts = mart_names(dbt_project.manifest_path)
+    chosen = {AssetKey([LIVE, n]) for n in marts} & set(context.selected_asset_keys)
+    if chosen and len(chosen) < len(marts):  # they are built in staging and published together
+        raise Failure("Select all the marts or none of them: the marts go live together, and each is built from the others.")
+    if chosen:
+        with db.connect() as conn:
+            reset_staging(conn)
+    yield from dbt.cli(["build"], context=context).stream()  # raises if a model or an error-severity test failed
+    if chosen:
+        with db.connect() as conn:
+            publish_marts(conn, marts)
+        context.log.info(f"Published {len(marts)} marts.")
 
 
 refresh_everything = define_asset_job("refresh_everything", selection=AssetSelection.all())

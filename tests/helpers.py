@@ -40,3 +40,10 @@ def dbt(*args: str) -> bool:
 
     result = dbtRunner().invoke([*args, "--target", "test", "--project-dir", DBT_DIR, "--profiles-dir", DBT_DIR])
     return result.success
+
+
+def build_marts(conn) -> None:
+    """What the pipeline does after the identity step: dbt build into staging, then publish. Raises if it failed."""
+    from ufc.publish import build_and_publish
+
+    build_and_publish(conn, DBT_DIR, ["--target", "test"])
