@@ -152,7 +152,7 @@ INDEX_HTML = """<!doctype html>
 <div id="match" class="panel"></div>
 <div id="tip" role="tooltip"></div>
 <script type="module">
-import { drawPrint, explainRows, markNote } from "./fingerprint.js";
+import { drawPrint, explainRows, markNote } from "./renderer.js";
 
 const send = (type, data = {}) => window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -292,7 +292,8 @@ def build_component_dir() -> Path:
     """Write the component's page and a comment-free copy of the renderer to a folder Streamlit serves."""
     folder = Path(tempfile.mkdtemp(prefix="fighterprints-component-"))
     (folder / "index.html").write_text(INDEX_HTML)
-    (folder / "fingerprint.js").write_text(_without_comments(RENDERER.read_text()))
+    # Not served as fingerprint.js: ad blockers block that name as a tracking script, and the frame never loads.
+    (folder / "renderer.js").write_text(_without_comments(RENDERER.read_text()))
     shutil.copy(FONT_DIR / "familjen-grotesk.woff2", folder / "familjen-grotesk.woff2")  # the frame has its own origin path
     return folder
 

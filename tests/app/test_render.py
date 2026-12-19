@@ -36,10 +36,17 @@ def test_browser_only_gets_what_the_drawing_and_forensic_notes_need():
 
 def test_component_folder_has_the_page_and_a_comment_free_renderer():
     folder = build_component_dir()
-    code = (folder / "fingerprint.js").read_text()
+    code = (folder / "renderer.js").read_text()
     assert "export function drawPrint" in code
     assert "/*" not in code and not re.search(r"(?m)(^|\s)//", code)
     assert (folder / "index.html").read_text() == INDEX_HTML
+
+
+def test_no_served_file_has_a_name_ad_blockers_block():
+    """EasyPrivacy blocks /fingerprint.js as a browser-tracking script, which left the prints blank."""
+    served = [p.name for p in build_component_dir().iterdir()]
+    assert not [name for name in served if "fingerprint" in name.lower()]
+    assert 'from "./renderer.js"' in INDEX_HTML
 
 
 def test_page_explains_nothing():
