@@ -4,7 +4,7 @@
 
 **A data pipeline that turns every UFC fighter's career into a generated fingerprint.**
 
-**Live:** https://fighterprints.up.railway.app · the pipeline re-runs in the cloud every Sunday.
+**Live:** https://fighterprints.benzpham.com · the pipeline re-runs in the cloud every Sunday.
 
 It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, resolves who's who across files that only name fighters, and publishes a data contract that a web page renders into a realistic inked fingerprint. Every ridge on the print traces back to a row in the database.
 
