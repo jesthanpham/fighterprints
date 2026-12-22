@@ -4,7 +4,7 @@
 
 Live: https://fighterprints.benzpham.com (the pipeline re-runs in the cloud every Sunday)
 
-A data pipeline that turns every UFC fighter's career into a generated fingerprint. It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, works out which fighter each name refers to (the source files have names but no IDs), and publishes a data contract that a web page renders as an inked fingerprint. Every ridge on the print traces back to a row in the database.
+A data pipeline that turns every UFC fighter's career into a generated fingerprint. It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, works out which fighter each name refers to (the source files have names but no IDs), and publishes a data contract that a web page renders as an inked fingerprint. The pattern, ridge spacing and ink pressure come from the fighter's stats, and each UFC fight adds one mark.
 
 ![Khabib Nurmagomedov vs Max Holloway](docs/img/compare.jpg)
 
@@ -52,7 +52,7 @@ The similarity score is 100 minus the average gap between two fighters' UFC-wide
 
 ## In the cloud
 
-It runs on [Railway](https://railway.com) as three services built from the same Docker image:
+It runs on [Railway](https://railway.com) as three services: Postgres, plus two built from the same Docker image:
 
 - Postgres: the warehouse (snapshots, source tables, dbt layers and Dagster's run history). Always on.
 - web: the public site (`UFC_ROLE=web`). Always on.
@@ -83,7 +83,7 @@ uv run pytest
 node --test 'app/components/fingerprint/*.test.mjs'
 ```
 
-There are 134 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
+There are 135 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
 The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume. On an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
