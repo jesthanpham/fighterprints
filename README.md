@@ -52,7 +52,7 @@ The similarity score is 100 minus the average gap between two fighters' UFC-wide
 
 ## In the cloud
 
-It runs on [Railway](https://railway.com) as three services built from the same Docker image:
+It runs on [Railway](https://railway.com) as three services: Postgres, plus two built from the same Docker image:
 
 - Postgres: the warehouse (snapshots, source tables, dbt layers and Dagster's run history). Always on.
 - web: the public site (`UFC_ROLE=web`). Always on.
