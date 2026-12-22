@@ -4,7 +4,7 @@
 
 Live: https://fighterprints.benzpham.com (the pipeline re-runs in the cloud every Sunday)
 
-A data pipeline that turns every UFC fighter's career into a generated fingerprint. It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, works out which fighter each name refers to (the source files have names but no IDs), and publishes a data contract that a web page renders as an inked fingerprint. Every ridge on the print traces back to a row in the database.
+A data pipeline that turns every UFC fighter's career into a generated fingerprint. It ingests the full UFC stats history (800+ events, 9,000+ fights, 42,000+ fighter-rounds), cleans and models it with tested dbt layers, works out which fighter each name refers to (the source files have names but no IDs), and publishes a data contract that a web page renders as an inked fingerprint. The pattern, ridge spacing and ink pressure come from the fighter's stats, and each UFC fight adds one mark.
 
 ![Khabib Nurmagomedov vs Max Holloway](docs/img/compare.jpg)
 
