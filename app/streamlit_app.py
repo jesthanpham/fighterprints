@@ -10,9 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "app" and "uf
 from app.conn import DatabaseUnavailable, query
 from app.data import default_pair, has_data, list_fighters, print_payload, style_breakdown
 from app.render import show_prints
+from app.seo import TITLE
 
 st.set_page_config(
-    page_title="Fighterprints",
+    page_title=TITLE,
     page_icon=str(Path(__file__).parent / "static" / "favicon.png"),
     layout="wide",
 )

@@ -16,6 +16,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     UFC_DB_PORT="5432" \
     DAGSTER_HOME="/dagster_home"
 
+# put our title and description in the page Streamlit serves (see app/seo.py)
+RUN python -m app.seo
+
 # build the dbt manifest Dagster reads (parsing needs no database)
 RUN dbt parse --project-dir dbt --profiles-dir dbt && mkdir -p /dagster_home
 
