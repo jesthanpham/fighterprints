@@ -83,7 +83,7 @@ uv run pytest
 node --test 'app/components/fingerprint/*.test.mjs'
 ```
 
-There are 135 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
+There are 137 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
 The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume. On an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 
