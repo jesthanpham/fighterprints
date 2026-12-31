@@ -40,7 +40,7 @@ flowchart LR
 
 Raw files are stored as immutable snapshots. Each file has to match an exact column list and can't shrink by more than 10% against the previous load, otherwise the load is refused and the old tables stay. dbt then types and dedupes the data and builds the marts in a staging schema. They are only published to the live schema if every error-severity test passes, so a failing check never reaches the app. The checks are 51 dbt data tests, 9 dbt unit tests and a Dagster freshness check on the upstream repo.
 
-Each fight appearance is matched to a fighter ID by exact name, aliases, normalized name, fuzzy match and the fighter-details file, in that order. On the real data (18,100 appearances) 99.99% resolve and one doesn't. Reproduce the numbers with `uv run python -m ufc.cli report`.
+Each fight appearance is matched to a fighter ID by exact name, aliases, normalized name, fuzzy match and the fighter-details file, in that order. On the real data (18,100 appearances) 99.99% resolve and one doesn't. That is coverage (how many names got a fighter), not measured accuracy: there is no hand-labelled set to check the matches against. A fight already on the site keeps its fighter when a newcomer shares the name. Reproduce the numbers with `uv run python -m ufc.cli report`.
 
 Stage-by-stage detail, the publish mechanics, the full identity-resolution rules and results, how prints are drawn and how similarity is scored are in [docs/pipeline.md](docs/pipeline.md).
 
@@ -83,7 +83,7 @@ uv run pytest
 node --test 'app/components/fingerprint/*.test.mjs'
 ```
 
-There are 137 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
+There are 146 pytest tests and 15 JavaScript tests. The pytest suite runs the real loaders, identity resolution and the full dbt build against small fixture CSVs that reproduce the upstream quirks: duplicate names, misspellings, a fight listed under two events, blank rows, decimal-formatted counts and missing reach or stance.
 
 The tests use a separate `ufc_test` database on port 5433. `docker compose` creates it only when Postgres starts on an empty volume. On an existing volume, run `docker compose exec postgres psql -U ufc -d ufc -c "create database ufc_test"` once. To point them at another Postgres, set `UFC_TEST_DATABASE_URL` (and `UFC_DB_PORT`/`UFC_DB_HOST` for dbt).
 

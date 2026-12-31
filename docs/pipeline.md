@@ -47,6 +47,10 @@ The stats files name fighters but don't identify them, and names collide: there 
 5. Details-file name. The fighter-details file lists first and last names with the same fighter IDs. If the written name equals exactly one fighter's name there, that fighter is the match (`"Tina Black"`). It never fires when the heights file already has several fighters of that name, and when several IDs share the name in the details file it only picks one if each ID's heights-file name agrees with its details name, using the tie-break from step 1. It runs last, so it can only add matches.
 6. Otherwise unresolved: recorded, warned about, and excluded from fingerprints.
 
+A fighter listed twice under one ID counts once (the first row).
+
+Fights already on the live site keep the fighter they were published with, as long as the source still lists that ID and the names in the bout are unchanged (method `published`). Without this, a newcomer with the same name could make another fighter's old fights ambiguous, or take them. The downside is that a wrong match, once published, also stays. New fights between two same-name fighters who can't be told apart are still left unresolved. A database with no live marts yet has nothing to keep, so it matches everything by the rules above.
+
 Five of the IDs the details tier resolves appear in the heights file under a different person's name and attributes (the ID for `"Tyrell Fortune"` is listed there as Regina Malpica, 125 lb). For an ID that only the details tier matched, and whose two names do not agree, the fighter is shown under the details name and the heights-file weight, reach, stance, height and birth date are left empty, so the print uses its flagged defaults. Two names agree when they are the same letters in any order or spacing, share two name parts (a part may be the start of the other: `Ben`/`Benjamin`), or are spelled almost the same. Sharing only a given name does not count. An ID that the fights file already backs by an exact, alias, normalized or fuzzy match is never changed.
 
 Results on the real data (18,100 fighter appearances, as of the latest event in the data, 2026-12-12):
@@ -55,7 +59,7 @@ Results on the real data (18,100 fighter appearances, as of the latest event in 
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 17,984 | 51 | 1 | 1 | 23 | 26 | 4 | 9 | 1 (0.006%) |
 
-- 99.4% (17,984 of 18,100) match on the plain name, and 99.99% resolve overall.
+- 99.4% (17,984 of 18,100) match on the plain name, and 99.99% resolve overall. This is coverage, not accuracy: there is no hand-labelled set, so precision and recall are not measured.
 - 116 appearances needed more than a plain name match, and the fallback tiers resolved 115 of them.
 - The 9 appearances the details tier resolved belong to 6 fighters. The upstream heights file lists five of them under another person's name. The one unresolved appearance, "Matthieu Letho-Duclos", is "Matthieu Duclos" in both upstream files.
 
