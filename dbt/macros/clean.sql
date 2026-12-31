@@ -3,9 +3,10 @@
     nullif(nullif(nullif(trim({{ col }}), ''), '--'), '---')
 {%- endmacro %}
 
-{# The id at the end of a UFCStats URL: .../fighter-details/93fe7332d16c6ad9 -> 93fe7332d16c6ad9 #}
+{# The id at the end of a UFCStats URL: .../fighter-details/93fe7332d16c6ad9 -> 93fe7332d16c6ad9.
+   A blank URL gives NULL, so the not_null tests on ids catch it. #}
 {% macro id_from_url(col) -%}
-    regexp_replace(trim({{ col }}), '^.*/', '')
+    nullif(regexp_replace(trim({{ col }}), '^.*/', ''), '')
 {%- endmacro %}
 
 {# "11 of 25" -> 11 #}
